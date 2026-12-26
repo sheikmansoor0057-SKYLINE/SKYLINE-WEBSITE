@@ -8,7 +8,7 @@ const DEMO_PROFILES = [
   {
     key: 'admin',
     label: 'Mansoor Sheik',
-    roleLabel: 'Owner / Admin',
+    roleLabel: 'Chairman',
     desc: 'All 7 sites • Full control',
     icon: ShieldCheck,
     iconBg: 'bg-white/20 text-white',
@@ -266,7 +266,7 @@ export default function LoginPage() {
               </button>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
-              For security, please contact Admin (<strong>Mansoor Sheik</strong>) to reset your password via{' '}
+              For security, please contact the Chairman (<strong>Mansoor Sheik</strong>) to reset your password via{' '}
               <strong>Users &amp; Access</strong>.
             </p>
             <button

@@ -35,7 +35,19 @@ export async function PATCH(
     if (!canAccessSite(session, existing.siteId)) {
       return NextResponse.json({ error: 'Access denied for this site' }, { status: 403 });
     }
+    let nextSiteId = existing.siteId;
+    if (body.siteId !== undefined && String(body.siteId).trim() !== existing.siteId) {
+      const requestedSiteId = String(body.siteId).trim();
+      if (!canAccessSite(session, requestedSiteId)) {
+        return NextResponse.json(
+          { error: 'You can only realign operators across your assigned client sites' },
+          { status: 403 }
+        );
+      }
+      nextSiteId = requestedSiteId;
+    }
     const updated = await dbUpdateEmployee(id, {
+      siteId: nextSiteId,
       status: body.status === 'Exited' ? 'Exited' : body.status === 'Active' ? 'Active' : existing.status,
       lastWorkingDay: body.lastWorkingDay,
       exitReasonCode: body.exitReasonCode,

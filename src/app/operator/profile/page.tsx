@@ -61,7 +61,7 @@ export default function OperatorProfilePage() {
         <Field label="Bank Account" value={profile.bankMasked} />
         <Field label="IFSC Code" value={profile.ifsc} />
         <p className="text-[11px] text-slate-500 pt-1">
-          For privacy protection, you can only view your own records. Contact Admin (Mansoor Sheik) for KYC corrections.
+          For privacy protection, you can only view your own records. Contact Chairman (Mansoor Sheik) for KYC corrections.
         </p>
       </section>
     </div>

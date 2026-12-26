@@ -85,7 +85,7 @@ export default function SupervisorOverridePage() {
           <h2 className="text-sm font-black text-violet-950">Manual Attendance Override</h2>
           <p className="text-xs text-violet-800 mt-0.5">
             Use only when an operator&apos;s phone is dead, offline, or damaged. Every entry is flagged
-            as <strong>Supervisor Override</strong> for Admin (Mansoor Sheik) audit visibility.
+            as <strong>Supervisor Override</strong> for Chairman (Mansoor Sheik) audit visibility.
           </p>
         </div>
       </div>

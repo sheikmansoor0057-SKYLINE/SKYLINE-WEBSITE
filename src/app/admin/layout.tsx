@@ -14,7 +14,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <AppShell
       user={session}
       title="Skyline Agency Ops"
-      subtitle="Admin Control Tower • Mansoor Sheik"
+      subtitle="Chairman Control Tower • Mansoor Sheik"
     >
       {children}
     </AppShell>

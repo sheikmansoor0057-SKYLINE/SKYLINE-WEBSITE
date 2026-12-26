@@ -121,7 +121,7 @@ export function PayslipView({ roleLabel }: { roleLabel: 'Operator' | 'Supervisor
   </div>
   <div class="ftr">
     <span>Computer-generated salary slip by Skyline Agency Ops</span>
-    <span>Employer: Mansoor Sheik</span>
+    <span>Chairman: Mansoor Sheik</span>
   </div>
 </div>
 </body>

@@ -167,7 +167,7 @@ export default function AdminUsersPage() {
           </p>
           <h2 className="text-xl font-bold mt-1">Manage Login Access Across All 7 Sites</h2>
           <p className="text-xs text-slate-300 mt-0.5">
-            {adminCount} Admin(s) • {supCount} Supervisor(s) • {opCount} Operator Login(s)
+            {adminCount} Chairman / Admin • {supCount} Supervisor(s) • {opCount} Operator Login(s)
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -175,7 +175,7 @@ export default function AdminUsersPage() {
             onClick={() => openCreate('admin')}
             className="min-h-[46px] inline-flex items-center gap-1.5 rounded-full bg-white text-[#1d4ed8] px-4 text-xs font-bold shadow-sm hover:bg-blue-50"
           >
-            <Plus className="h-4 w-4" /> Add 2nd Admin
+            <Plus className="h-4 w-4" /> Add Co-Admin / Chairman
           </button>
           <button
             onClick={() => openCreate('supervisor')}
@@ -222,7 +222,7 @@ export default function AdminUsersPage() {
                     </p>
                   </div>
                   <Badge tone={u.role === 'admin' ? 'violet' : u.role === 'supervisor' ? 'blue' : 'green'}>
-                    {u.role.toUpperCase()}
+                    {u.role === 'admin' ? 'CHAIRMAN' : u.role.toUpperCase()}
                   </Badge>
                 </div>
                 <p className="text-xs text-[#4f6280]">
@@ -271,7 +271,7 @@ export default function AdminUsersPage() {
                   <td className="px-3 py-3.5 font-mono tabular-nums text-[#4f6280]">{u.mobile}</td>
                   <td className="px-3 py-3.5">
                     <Badge tone={u.role === 'admin' ? 'violet' : u.role === 'supervisor' ? 'blue' : 'green'}>
-                      {u.role.toUpperCase()}
+                      {u.role === 'admin' ? 'CHAIRMAN' : u.role.toUpperCase()}
                     </Badge>
                   </td>
                   <td className="px-3 py-3.5 text-[#4f6280]">
@@ -330,7 +330,7 @@ export default function AdminUsersPage() {
                   onChange={(e) => setRole(e.target.value as Role)}
                   className="w-full min-h-[46px] rounded-xl border border-[#d6e3f7] bg-white px-3 text-sm font-semibold"
                 >
-                  <option value="admin">Admin (Full Access — All 7 Sites)</option>
+                  <option value="admin">Chairman / Admin (Full Access — All 7 Sites)</option>
                   <option value="supervisor">Supervisor (Assigned Site(s) + Own Payslip)</option>
                   <option value="operator">Operator (Own Attendance + Own Payslip)</option>
                 </select>

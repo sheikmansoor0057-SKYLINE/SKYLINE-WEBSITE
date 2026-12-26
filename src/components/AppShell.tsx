@@ -16,7 +16,7 @@ import {
   FileText,
   UserCheck,
   ShieldAlert,
-  ClipboardList,
+  UserCog,
   LogOut,
   Menu,
   X,
@@ -53,7 +53,7 @@ const ADMIN_NAV: NavItem[] = [
 const SUPERVISOR_NAV: NavItem[] = [
   { href: '/supervisor', label: 'Approvals', shortLabel: 'Approve', icon: UserCheck },
   { href: '/supervisor/override', label: 'Override', shortLabel: 'Override', icon: ShieldAlert },
-  { href: '/supervisor/notes', label: 'Shift Notes', shortLabel: 'Notes', icon: ClipboardList },
+  { href: '/supervisor/operators', label: 'Operators', shortLabel: 'Operators', icon: UserCog },
   { href: '/supervisor/payslip', label: 'My Payslip', shortLabel: 'Payslip', icon: FileText },
   { href: '/supervisor/team', label: 'My Sites', shortLabel: 'Sites', icon: Users },
 ];
@@ -124,7 +124,7 @@ export function AppShell({
   };
 
   const roleBadgeLabel = (role: Role) =>
-    role === 'admin' ? 'Owner / Admin' : role === 'supervisor' ? 'Supervisor' : 'Operator';
+    role === 'admin' ? 'Chairman' : role === 'supervisor' ? 'Supervisor' : 'Operator';
 
   const initials = user.name
     .split(' ')
