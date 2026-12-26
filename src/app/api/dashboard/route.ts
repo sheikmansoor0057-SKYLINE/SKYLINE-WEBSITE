@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth';
-import { getDb, mapAttendance, mapEmployee, mapSite } from '@/lib/db';
+import {
+  dbGetAdvances,
+  dbGetAllDeductions,
+  dbGetAttendance,
+  dbGetEmployees,
+  dbGetShiftNotes,
+  dbGetSites,
+} from '@/lib/store';
 import { buildComplianceAnomalies } from '@/lib/compliance';
 import { getCurrentMonth, getTodayDate, OPERATING_CALENDAR_PHASES } from '@/lib/cycles';
 
@@ -8,92 +15,59 @@ export async function GET() {
   const auth = await requireRole(['admin']);
   if ('error' in auth) return auth.error;
 
-  const db = getDb();
   const today = getTodayDate();
   const month = getCurrentMonth();
   const dayOfMonth = Number(today.slice(8, 10));
 
-  const siteRows = db
-    .prepare(`
-      SELECT
-        s.*,
-        (SELECT COUNT(*) FROM employees e WHERE e.site_id = s.id AND e.role = 'operator' AND e.status = 'Active') AS active_operator_count,
-        (SELECT COUNT(*) FROM employees e WHERE e.site_id = s.id AND e.role = 'supervisor' AND e.status = 'Active') AS supervisor_count
-      FROM sites s
-      ORDER BY
-        CASE s.id
-          WHEN 'ksh' THEN 1
-          WHEN 'anatatech' THEN 2
-          WHEN 'hyundai-mobis' THEN 3
-          WHEN 'jmti' THEN 4
-          WHEN 'sungwoo' THEN 5
-          WHEN 'tafe' THEN 6
-          WHEN 'das' THEN 7
-          ELSE 99
-        END
-    `)
-    .all() as Array<Record<string, unknown>>;
-  const sites = siteRows.map(mapSite);
+  const [sites, employees, attendance, shiftNotes, advances, deductions] = await Promise.all([
+    dbGetSites(true),
+    dbGetEmployees(),
+    dbGetAttendance({ limit: 2000 }),
+    dbGetShiftNotes(),
+    dbGetAdvances(),
+    dbGetAllDeductions(),
+  ]);
 
-  const pendingRow = db.prepare("SELECT COUNT(*) AS cnt FROM attendance WHERE status = 'pending'").get() as { cnt: number };
-  const outsideRow = db.prepare("SELECT COUNT(*) AS cnt FROM attendance WHERE status = 'pending' AND geofence_status = 'outside'").get() as { cnt: number };
-  const overridesRow = db.prepare('SELECT COUNT(*) AS cnt FROM attendance WHERE is_supervisor_override = 1').get() as { cnt: number };
-  const activeOps = db.prepare("SELECT COUNT(*) AS cnt FROM employees WHERE role = 'operator' AND status = 'Active'").get() as { cnt: number };
-  const activeSups = db.prepare("SELECT COUNT(*) AS cnt FROM employees WHERE role = 'supervisor' AND status = 'Active'").get() as { cnt: number };
-  const exitedRow = db.prepare("SELECT COUNT(*) AS cnt FROM employees WHERE status = 'Exited'").get() as { cnt: number };
-  const age58Row = db.prepare('SELECT COUNT(*) AS cnt FROM employees WHERE is_age_58_plus = 1').get() as { cnt: number };
+  const activeOperators = employees.filter((e) => e.role === 'operator' && e.status === 'Active').length;
+  const activeSupervisors = employees.filter((e) => e.role === 'supervisor' && e.status === 'Active').length;
+  const exitedEmployees = employees.filter((e) => e.status === 'Exited').length;
+  const age58PlusCount = employees.filter((e) => e.isAge58Plus).length;
 
-  const advTotal = db.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM advances WHERE status = 'Approved'").get() as { total: number };
-  const dedTotal = db.prepare('SELECT COALESCE(SUM(advance_deduction), 0) AS total FROM payroll_deductions').get() as { total: number };
-  const pendingAdvancesTotal = Math.max(0, Number(advTotal.total) - Number(dedTotal.total));
+  const pendingPunches = attendance.filter((a) => a.status === 'pending').length;
+  const outsideGeofencePending = attendance.filter((a) => a.status === 'pending' && a.geofenceStatus === 'outside').length;
+  const supervisorOverrides = attendance.filter((a) => a.isSupervisorOverride).length;
 
-  const latestNotes = db
-    .prepare(`
-      SELECT site_id, forklifts_running, forklifts_total
-      FROM shift_notes
-      WHERE id IN (SELECT id FROM shift_notes GROUP BY site_id HAVING MAX(created_at))
-    `)
-    .all() as Array<{ site_id: string; forklifts_running: number; forklifts_total: number }>;
-  const noteBySite = new Map(latestNotes.map((n) => [n.site_id, n]));
+  const advTotal = advances.filter((a) => a.status === 'Approved').reduce((s, a) => s + a.amount, 0);
+  const dedTotal = deductions.reduce((s, d) => s + d.advanceDeduction, 0);
+  const pendingAdvancesTotal = Math.max(0, advTotal - dedTotal);
+
+  const noteBySite = new Map<string, { forkliftsRunning: number; forkliftsTotal: number }>();
+  for (const n of shiftNotes) {
+    if (!noteBySite.has(n.siteId)) {
+      noteBySite.set(n.siteId, { forkliftsRunning: n.forkliftsRunning, forkliftsTotal: n.forkliftsTotal });
+    }
+  }
 
   const totalForklifts = sites.reduce((s, x) => s + x.forkliftCount, 0);
   const runningForklifts = sites.reduce((s, x) => {
     const n = noteBySite.get(x.id);
-    return s + (n ? n.forklifts_running : x.forkliftCount);
+    return s + (n ? n.forkliftsRunning : x.forkliftCount);
   }, 0);
 
-  // Anomalies count
-  const employees = (
-    db.prepare('SELECT e.*, s.name AS site_name, s.billing_cycle FROM employees e JOIN sites s ON s.id = e.site_id').all() as Array<Record<string, unknown>>
-  ).map(mapEmployee);
-  const attendance = (db.prepare('SELECT * FROM attendance').all() as Array<Record<string, unknown>>).map(mapAttendance);
   const siteNameMap = new Map(sites.map((s) => [s.id, s.name]));
   const anomalies = buildComplianceAnomalies(employees, siteNameMap, attendance, month);
 
-  // Count supervisors assigned to each site from users.site_ids_json (accurate multi-site coverage!)
-  const supUsers = db
-    .prepare("SELECT site_ids_json FROM users WHERE role = 'supervisor'")
-    .all() as Array<{ site_ids_json: string }>;
-  const supCountBySite = new Map<string, number>();
-  for (const su of supUsers) {
-    const ids = JSON.parse(su.site_ids_json || '[]') as string[];
-    for (const sid of ids) {
-      supCountBySite.set(sid, (supCountBySite.get(sid) ?? 0) + 1);
-    }
-  }
-
   const siteStats = sites.map((s) => {
-    const pCnt = db.prepare("SELECT COUNT(*) AS cnt FROM attendance WHERE site_id = ? AND status = 'pending'").get(s.id) as { cnt: number };
-    const tCnt = db.prepare("SELECT COUNT(*) AS cnt FROM attendance WHERE site_id = ? AND shift_date = ? AND status != 'rejected'").get(s.id, today) as { cnt: number };
-    const ovCnt = db.prepare('SELECT COUNT(*) AS cnt FROM attendance WHERE site_id = ? AND is_supervisor_override = 1').get(s.id) as { cnt: number };
+    const pCnt = attendance.filter((a) => a.siteId === s.id && a.status === 'pending').length;
+    const tCnt = attendance.filter((a) => a.siteId === s.id && a.shiftDate === today && a.status !== 'rejected').length;
+    const ovCnt = attendance.filter((a) => a.siteId === s.id && a.isSupervisorOverride).length;
     const note = noteBySite.get(s.id);
     return {
       ...s,
-      supervisorCount: supCountBySite.get(s.id) ?? s.supervisorCount ?? 0,
-      pendingPunches: Number(pCnt.cnt),
-      todayPresent: Number(tCnt.cnt),
-      overrideCount: Number(ovCnt.cnt),
-      forkliftsRunning: note ? note.forklifts_running : s.forkliftCount,
+      pendingPunches: pCnt,
+      todayPresent: tCnt,
+      overrideCount: ovCnt,
+      forkliftsRunning: note ? note.forkliftsRunning : s.forkliftCount,
     };
   });
 
@@ -106,13 +80,13 @@ export async function GET() {
     month,
     kpis: {
       totalSites: sites.length,
-      activeOperators: Number(activeOps.cnt),
-      activeSupervisors: Number(activeSups.cnt),
-      exitedEmployees: Number(exitedRow.cnt),
-      age58PlusCount: Number(age58Row.cnt),
-      pendingPunches: Number(pendingRow.cnt),
-      outsideGeofencePending: Number(outsideRow.cnt),
-      supervisorOverrides: Number(overridesRow.cnt),
+      activeOperators,
+      activeSupervisors,
+      exitedEmployees,
+      age58PlusCount,
+      pendingPunches,
+      outsideGeofencePending,
+      supervisorOverrides,
       totalForklifts,
       runningForklifts,
       pendingAdvancesTotal,

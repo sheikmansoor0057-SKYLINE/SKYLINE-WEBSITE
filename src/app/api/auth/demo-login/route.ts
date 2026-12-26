@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
+import { dbGetUserById } from '@/lib/store';
 import { attachSessionCookie } from '@/lib/auth';
-import type { Role, UserSession } from '@/lib/types';
+import type { UserSession } from '@/lib/types';
 
-// Maps safe profile keys to seeded user IDs without exposing any passwords to client code.
 const DEMO_PROFILE_MAP: Record<string, string> = {
   admin: 'user-admin',
-  supervisor_imran: 'user-emp-sup-1', // Sungwoo Hitech, TAFE
-  supervisor_abdul: 'user-emp-sup-2', // KSH, JMTI, DAS
-  supervisor_murali: 'user-emp-sup-3', // KSH, JMTI
-  supervisor_pavan: 'user-emp-sup-4', // Hyundai Mobis
-  supervisor_ashok: 'user-emp-sup-7', // Anatatech
+  supervisor_imran: 'user-emp-sup-1',
+  supervisor_abdul: 'user-emp-sup-2',
+  supervisor_murali: 'user-emp-sup-3',
+  supervisor_pavan: 'user-emp-sup-4',
+  supervisor_ashok: 'user-emp-sup-7',
   operator_ksh: 'user-op-1',
 };
 
@@ -30,31 +29,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid demo profile selected' }, { status: 400 });
     }
 
-    const db = getDb();
-    const user = db
-      .prepare('SELECT id, employee_id, name, mobile, role, site_ids_json FROM users WHERE id = ?')
-      .get(userId) as
-      | {
-          id: string;
-          employee_id: string | null;
-          name: string;
-          mobile: string;
-          role: Role;
-          site_ids_json: string;
-        }
-      | undefined;
-
+    const user = await dbGetUserById(userId);
     if (!user) {
       return NextResponse.json({ error: 'Demo account not found' }, { status: 404 });
     }
 
     const session: UserSession = {
       userId: user.id,
-      employeeId: user.employee_id,
+      employeeId: user.employeeId,
       name: user.name,
       mobile: user.mobile,
       role: user.role,
-      siteIds: JSON.parse(user.site_ids_json || '[]'),
+      siteIds: user.siteIds,
     };
 
     const res = NextResponse.json({ user: session });

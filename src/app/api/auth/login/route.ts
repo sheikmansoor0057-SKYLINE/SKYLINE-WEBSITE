@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, verifyPassword } from '@/lib/db';
+import { verifyPassword } from '@/lib/db';
+import { dbGetUserByMobile } from '@/lib/store';
 import { attachSessionCookie } from '@/lib/auth';
-import type { Role, UserSession } from '@/lib/types';
+import type { UserSession } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,22 +17,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = getDb();
-    const user = db
-      .prepare('SELECT id, employee_id, name, mobile, password_hash, role, site_ids_json FROM users WHERE mobile = ?')
-      .get(mobile) as
-      | {
-          id: string;
-          employee_id: string | null;
-          name: string;
-          mobile: string;
-          password_hash: string;
-          role: Role;
-          site_ids_json: string;
-        }
-      | undefined;
-
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    const user = await dbGetUserByMobile(mobile, true);
+    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
       return NextResponse.json(
         { error: 'Invalid mobile number or password' },
         { status: 401 }
@@ -40,11 +27,11 @@ export async function POST(req: NextRequest) {
 
     const session: UserSession = {
       userId: user.id,
-      employeeId: user.employee_id,
+      employeeId: user.employeeId,
       name: user.name,
       mobile: user.mobile,
       role: user.role,
-      siteIds: JSON.parse(user.site_ids_json || '[]'),
+      siteIds: user.siteIds,
     };
 
     const res = NextResponse.json({ user: session });

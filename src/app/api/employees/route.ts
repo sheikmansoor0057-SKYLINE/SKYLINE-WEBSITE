@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'node:crypto';
 import { requireAuth, requireRole, canAccessSite } from '@/lib/auth';
-import { getDb, mapEmployee } from '@/lib/db';
+import {
+  dbCreateEmployee,
+  dbGenerateEmpCode,
+  dbGetEmployeeById,
+  dbGetEmployees,
+  dbGetSiteById,
+} from '@/lib/store';
 import { maskTail } from '@/lib/client-utils';
 import type { OperatorProfileDTO } from '@/lib/types';
 
@@ -9,23 +14,13 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if ('error' in auth) return auth.error;
   const { session } = auth;
-  const db = getDb();
 
-  // Operators can ONLY read their own masked profile
   if (session.role === 'operator') {
     if (!session.employeeId) {
       return NextResponse.json({ employees: [], profile: null });
     }
-    const row = db
-      .prepare(`
-        SELECT e.*, s.name AS site_name, s.billing_cycle
-        FROM employees e JOIN sites s ON s.id = e.site_id
-        WHERE e.id = ?
-      `)
-      .get(session.employeeId) as Record<string, unknown> | undefined;
-
-    if (!row) return NextResponse.json({ employees: [], profile: null });
-    const emp = mapEmployee(row);
+    const emp = await dbGetEmployeeById(session.employeeId);
+    if (!emp) return NextResponse.json({ employees: [], profile: null });
     const profile: OperatorProfileDTO = {
       id: emp.id,
       empCode: emp.empCode,
@@ -60,18 +55,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Access denied for this site' }, { status: 403 });
   }
 
-  const rows = db
-    .prepare(`
-      SELECT e.*, s.name AS site_name, s.billing_cycle
-      FROM employees e
-      JOIN sites s ON s.id = e.site_id
-      ORDER BY s.name, e.emp_code
-    `)
-    .all() as Array<Record<string, unknown>>;
-
-  let employees = rows.map(mapEmployee);
-
-  // Scope strictly for supervisors
+  let employees = await dbGetEmployees();
   if (session.role === 'supervisor') {
     employees = employees.filter((e) => session.siteIds.includes(e.siteId));
   }
@@ -90,21 +74,21 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Supervisors receive roster info WITHOUT sensitive KYC/bank/salary data
   if (session.role === 'supervisor') {
-    const safeRoster = employees.map((e) => ({
-      id: e.id,
-      empCode: e.empCode,
-      fullName: e.fullName,
-      role: e.role,
-      siteId: e.siteId,
-      siteName: e.siteName,
-      status: e.status,
-      mobile: e.mobile,
-      place: e.place,
-      joiningDate: e.joiningDate,
-    }));
-    return NextResponse.json({ employees: safeRoster });
+    return NextResponse.json({
+      employees: employees.map((e) => ({
+        id: e.id,
+        empCode: e.empCode,
+        fullName: e.fullName,
+        role: e.role,
+        siteId: e.siteId,
+        siteName: e.siteName,
+        status: e.status,
+        mobile: e.mobile,
+        place: e.place,
+        joiningDate: e.joiningDate,
+      })),
+    });
   }
 
   return NextResponse.json({ employees });
@@ -119,87 +103,50 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const fullName = String(body.fullName ?? '').trim();
     const siteId = String(body.siteId ?? '').trim();
-    // Supervisors can ONLY add operators inside their assigned sites
     const role = session.role === 'supervisor' ? 'operator' : body.role === 'supervisor' ? 'supervisor' : 'operator';
 
     if (session.role === 'supervisor' && !canAccessSite(session, siteId)) {
-      return NextResponse.json(
-        { error: 'You can only add operators to your assigned client site(s)' },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: 'You can only add operators to your assigned client site(s)' }, { status: 403 });
     }
-
     if (!fullName || !siteId) {
-      return NextResponse.json(
-        { error: 'Full Name and Assigned Site are required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Full Name and Assigned Site are required' }, { status: 400 });
     }
 
-    const db = getDb();
-    const site = db.prepare('SELECT id, code, name FROM sites WHERE id = ?').get(siteId) as
-      | { id: string; code: string; name: string }
-      | undefined;
+    const site = await dbGetSiteById(siteId);
     if (!site) {
       return NextResponse.json({ error: 'Selected site does not exist' }, { status: 400 });
     }
 
-    // Auto-generate employee code if omitted (handy for quick supervisor onboarding)
     let empCode = String(body.empCode ?? '').trim().toUpperCase();
-    if (!empCode) {
-      const cntRow = db.prepare('SELECT COUNT(*) AS cnt FROM employees WHERE site_id = ?').get(siteId) as { cnt: number };
-      empCode = `${site.code}-${String(Number(cntRow.cnt) + 1).padStart(3, '0')}`;
-      // Guarantee uniqueness
-      while (db.prepare('SELECT id FROM employees WHERE emp_code = ?').get(empCode)) {
-        empCode = `${site.code}-${crypto.randomInt(200, 999)}`;
-      }
-    }
+    if (!empCode) empCode = await dbGenerateEmpCode(site.id, site.code);
 
-    const id = `emp-${crypto.randomUUID().slice(0, 8)}`;
-    const nowIso = new Date().toISOString();
-
-    // All KYC IDs preserved strictly as plain text (leading zeros intact!)
-    db.prepare(`
-      INSERT INTO employees (
-        id, emp_code, full_name, role, site_id, joining_date, status, last_working_day, exit_reason_code,
-        uan, esi_no, aadhaar, pan, mobile, bank_account_no, ifsc, place,
-        monthly_basic_da, monthly_hra, daily_rate, ot_rate, paid_days_cap,
-        pf_applicable, esi_applicable, is_age_58_plus, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
+    const emp = await dbCreateEmployee({
       empCode,
       fullName,
       role,
       siteId,
-      String(body.joiningDate || nowIso.slice(0, 10)),
-      body.status === 'Exited' ? 'Exited' : 'Active',
-      body.lastWorkingDay ? String(body.lastWorkingDay) : null,
-      body.exitReasonCode ? String(body.exitReasonCode) : null,
-      String(body.uan ?? '').trim(),
-      String(body.esiNo ?? '').trim(),
-      String(body.aadhaar ?? '').trim(),
-      String(body.pan ?? '').trim().toUpperCase(),
-      String(body.mobile ?? '').trim(),
-      String(body.bankAccountNo ?? '').trim(),
-      String(body.ifsc ?? '').trim().toUpperCase(),
-      String(body.place ?? '').trim(),
-      Math.max(0, Number(body.monthlyBasicDa ?? 14500)),
-      Math.max(0, Number(body.monthlyHra ?? 3000)),
-      Math.max(0, Number(body.dailyRate ?? 673)),
-      Math.max(0, Number(body.otRate ?? 112)),
-      Math.max(1, Math.min(31, Number(body.paidDaysCap ?? 26))),
-      body.pfApplicable === false ? 0 : 1,
-      body.esiApplicable === false ? 0 : 1,
-      body.isAge58Plus ? 1 : 0,
-      nowIso
-    );
+      joiningDate: String(body.joiningDate || new Date().toISOString().slice(0, 10)),
+      status: body.status === 'Exited' ? 'Exited' : 'Active',
+      lastWorkingDay: body.lastWorkingDay ? String(body.lastWorkingDay) : null,
+      exitReasonCode: body.exitReasonCode ? String(body.exitReasonCode) : null,
+      uan: String(body.uan ?? '').trim(),
+      esiNo: String(body.esiNo ?? '').trim(),
+      aadhaar: String(body.aadhaar ?? '').trim(),
+      pan: String(body.pan ?? '').trim().toUpperCase(),
+      mobile: String(body.mobile ?? '').trim(),
+      bankAccountNo: String(body.bankAccountNo ?? '').trim(),
+      ifsc: String(body.ifsc ?? '').trim().toUpperCase(),
+      place: String(body.place ?? '').trim(),
+      monthlyBasicDa: Math.max(0, Number(body.monthlyBasicDa ?? 14500)),
+      monthlyHra: Math.max(0, Number(body.monthlyHra ?? 3000)),
+      dailyRate: Math.max(0, Number(body.dailyRate ?? 673)),
+      otRate: Math.max(0, Number(body.otRate ?? 112)),
+      paidDaysCap: Math.max(1, Math.min(31, Number(body.paidDaysCap ?? 26))),
+      pfApplicable: body.pfApplicable !== false,
+      esiApplicable: body.esiApplicable !== false,
+      isAge58Plus: Boolean(body.isAge58Plus),
+    });
 
-    const created = db
-      .prepare('SELECT e.*, s.name AS site_name, s.billing_cycle FROM employees e JOIN sites s ON s.id = e.site_id WHERE e.id = ?')
-      .get(id) as Record<string, unknown>;
-
-    const emp = mapEmployee(created);
     if (session.role === 'supervisor') {
       return NextResponse.json(
         {

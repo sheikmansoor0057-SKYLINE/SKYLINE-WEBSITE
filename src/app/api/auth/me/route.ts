@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
-import { getDb, mapSite } from '@/lib/db';
+import { dbGetSites } from '@/lib/store';
+import { isSupabaseConfigured } from '@/lib/supabase';
 
 export async function GET() {
   const session = await getSession();
@@ -8,15 +9,15 @@ export async function GET() {
     return NextResponse.json({ user: null }, { status: 401 });
   }
 
-  const db = getDb();
-  const allSites = db.prepare('SELECT * FROM sites ORDER BY name').all() as Array<Record<string, unknown>>;
-  const sites = allSites
-    .map(mapSite)
-    .filter((s) => session.role === 'admin' || session.siteIds.includes(s.id));
+  const allSites = await dbGetSites(false);
+  const sites = allSites.filter(
+    (s) => session.role === 'admin' || session.siteIds.includes(s.id)
+  );
 
   return NextResponse.json({
     user: session,
     sites,
+    backend: isSupabaseConfigured() ? 'supabase' : 'sqlite',
     demoLoginEnabled: process.env.ALLOW_DEMO_LOGIN !== 'false',
   });
 }

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'node:crypto';
 import { requireRole } from '@/lib/auth';
-import { getDb } from '@/lib/db';
+import { dbUpsertDeduction } from '@/lib/store';
 
 export async function POST(req: NextRequest) {
   const auth = await requireRole(['admin']);
@@ -17,24 +16,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Employee ID and YYYY-MM month are required' }, { status: 400 });
   }
 
-  const db = getDb();
-  const nowIso = new Date().toISOString();
-  const existing = db
-    .prepare('SELECT id FROM payroll_deductions WHERE employee_id = ? AND month = ? AND cycle = ?')
-    .get(employeeId, month, cycle) as { id: string } | undefined;
-
-  if (existing) {
-    db.prepare('UPDATE payroll_deductions SET advance_deduction = ?, updated_at = ? WHERE id = ?').run(
-      advanceDeduction,
-      nowIso,
-      existing.id
-    );
-  } else {
-    db.prepare(`
-      INSERT INTO payroll_deductions (id, employee_id, month, cycle, advance_deduction, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(`ded-${crypto.randomUUID().slice(0, 8)}`, employeeId, month, cycle, advanceDeduction, nowIso);
-  }
-
+  await dbUpsertDeduction(employeeId, month, cycle, advanceDeduction);
   return NextResponse.json({ ok: true, employeeId, month, cycle, advanceDeduction });
 }
