@@ -115,14 +115,8 @@ export default function LoginPage() {
             <HardHat className="h-8 w-8" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-navy-900">
-            Skyline <span className="text-[#2563eb]">Agency Ops</span>
+            Skyline <span className="text-[#2563eb]">Agency</span>
           </h1>
-          <p className="text-[13px] font-medium text-[#5a6b89]">
-            Industrial Manpower • Attendance • Payroll • PF/ESI • Billing
-          </p>
-          <span className="inline-flex items-center rounded-full bg-[#ddeaff] border border-[#bed6ff] px-3.5 py-1.5 text-xs font-bold text-[#1d4ed8]">
-            7 Client Sites • 168+ Forklift Operators • 7 Supervisors
-          </span>
         </div>
 
         {/* Frosted Login Card */}
