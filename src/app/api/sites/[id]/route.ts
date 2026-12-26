@@ -19,6 +19,7 @@ export async function PATCH(
     forkliftCount: body.forkliftCount,
     address: body.address,
     clientContact: body.clientContact,
+    shiftTimings: body.shiftTimings,
   });
 
   if (!updated) {

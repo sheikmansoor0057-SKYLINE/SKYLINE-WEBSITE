@@ -2,7 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Site, Employee, AttendanceRecord, ShiftNote, AdvanceRecord, SiteBillingStatus } from './types';
+import type { Site, Employee, AttendanceRecord, ShiftNote, AdvanceRecord, SiteBillingStatus, SiteShiftTimings } from './types';
+import { DEFAULT_SHIFT_TIMINGS } from './types';
 import { seedIfNeeded } from './seed';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -67,7 +68,8 @@ function initSchema(db: DatabaseSync) {
       longitude REAL NOT NULL,
       radius_meters INTEGER NOT NULL DEFAULT 400,
       address TEXT NOT NULL DEFAULT '',
-      client_contact TEXT NOT NULL DEFAULT ''
+      client_contact TEXT NOT NULL DEFAULT '',
+      shift_timings_json TEXT
     );
 
     CREATE TABLE IF NOT EXISTS employees (
@@ -195,12 +197,61 @@ function initSchema(db: DatabaseSync) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS ot_windows (
+      id TEXT PRIMARY KEY,
+      site_id TEXT REFERENCES sites(id) ON DELETE CASCADE,
+      ot_date TEXT NOT NULL,
+      max_ot_hours REAL NOT NULL DEFAULT 8,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_ot_windows_date ON ot_windows(ot_date);
   `);
+
+  // Safe idempotent column additions for existing local SQLite DBs
+  const safeAlter = (sql: string) => {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists
+    }
+  };
+  safeAlter('ALTER TABLE sites ADD COLUMN shift_timings_json TEXT');
+  safeAlter('ALTER TABLE attendance ADD COLUMN punched_out_at TEXT');
+  safeAlter('ALTER TABLE attendance ADD COLUMN out_latitude REAL');
+  safeAlter('ALTER TABLE attendance ADD COLUMN out_longitude REAL');
+  safeAlter('ALTER TABLE attendance ADD COLUMN out_distance_meters INTEGER');
+  safeAlter('ALTER TABLE attendance ADD COLUMN out_geofence_status TEXT');
+  safeAlter('ALTER TABLE attendance ADD COLUMN out_selfie_filename TEXT');
+  safeAlter('ALTER TABLE attendance ADD COLUMN worked_hours REAL');
+  safeAlter('ALTER TABLE attendance ADD COLUMN selfie_deleted_at TEXT');
 }
 
 export function getSetting(db: DatabaseSync, key: string, fallback: string): string {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
   return row ? row.value : fallback;
+}
+
+export function parseShiftTimings(raw: unknown): SiteShiftTimings {
+  let obj: unknown = raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      obj = null;
+    }
+  }
+  if (obj && typeof obj === 'object') {
+    const r = obj as Record<string, { start?: unknown; end?: unknown } | undefined>;
+    const pick = (k: 'A' | 'B' | 'C' | 'OT') => ({
+      start: typeof r[k]?.start === 'string' && r[k]!.start ? String(r[k]!.start) : DEFAULT_SHIFT_TIMINGS[k].start,
+      end: typeof r[k]?.end === 'string' && r[k]!.end ? String(r[k]!.end) : DEFAULT_SHIFT_TIMINGS[k].end,
+    });
+    return { A: pick('A'), B: pick('B'), C: pick('C'), OT: pick('OT') };
+  }
+  return DEFAULT_SHIFT_TIMINGS;
 }
 
 export function mapSite(row: Record<string, unknown>): Site {
@@ -215,6 +266,7 @@ export function mapSite(row: Record<string, unknown>): Site {
     radiusMeters: Number(row.radius_meters),
     address: String(row.address ?? ''),
     clientContact: String(row.client_contact ?? ''),
+    shiftTimings: parseShiftTimings(row.shift_timings ?? row.shift_timings_json),
     activeOperatorCount: row.active_operator_count != null ? Number(row.active_operator_count) : undefined,
     supervisorCount: row.supervisor_count != null ? Number(row.supervisor_count) : undefined,
   };
@@ -270,6 +322,14 @@ export function mapAttendance(row: Record<string, unknown>): AttendanceRecord {
     distanceMeters: row.distance_meters != null ? Number(row.distance_meters) : null,
     geofenceStatus: row.geofence_status as AttendanceRecord['geofenceStatus'],
     selfieFilename: row.selfie_filename ? String(row.selfie_filename) : null,
+    punchedOutAt: row.punched_out_at ? String(row.punched_out_at) : null,
+    outLatitude: row.out_latitude != null ? Number(row.out_latitude) : null,
+    outLongitude: row.out_longitude != null ? Number(row.out_longitude) : null,
+    outDistanceMeters: row.out_distance_meters != null ? Number(row.out_distance_meters) : null,
+    outGeofenceStatus: row.out_geofence_status ? (row.out_geofence_status as AttendanceRecord['geofenceStatus']) : null,
+    outSelfieFilename: row.out_selfie_filename ? String(row.out_selfie_filename) : null,
+    workedHours: row.worked_hours != null ? Number(row.worked_hours) : null,
+    selfieDeletedAt: row.selfie_deleted_at ? String(row.selfie_deleted_at) : null,
     status: row.status as AttendanceRecord['status'],
     approvedBy: row.approved_by ? String(row.approved_by) : null,
     approvedByName: row.approved_by_name ? String(row.approved_by_name) : null,

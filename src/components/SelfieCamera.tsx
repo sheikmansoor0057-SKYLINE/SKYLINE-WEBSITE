@@ -56,8 +56,8 @@ export function SelfieCamera({ onCapture, capturedDataUrl }: SelfieCameraProps) 
     const video = videoRef.current;
     if (!video || !video.videoWidth) return;
     const canvas = document.createElement('canvas');
-    const targetW = 480;
-    const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW) || 360;
+    const targetW = 360;
+    const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW) || 270;
     canvas.width = targetW;
     canvas.height = targetH;
     const ctx = canvas.getContext('2d');
@@ -76,7 +76,7 @@ export function SelfieCamera({ onCapture, capturedDataUrl }: SelfieCameraProps) 
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText(`SKYLINE LIVE • ${new Date().toLocaleString('en-IN')}`, 10, targetH - 10);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
     onCapture(dataUrl);
     stopCamera();
   };
@@ -107,7 +107,7 @@ export function SelfieCamera({ onCapture, capturedDataUrl }: SelfieCameraProps) 
               <Camera className="h-7 w-7 text-amber-400" />
             </div>
             <p className="text-sm font-semibold">Live Selfie Required</p>
-            <p className="text-xs text-slate-300">లైవ్ సెల్ఫీ మాత్రమే • గ్యాలరీ అనుమతించబడదు</p>
+            <p className="text-xs text-slate-300">Camera only • Gallery upload disabled</p>
           </div>
         )}
 
@@ -138,7 +138,7 @@ export function SelfieCamera({ onCapture, capturedDataUrl }: SelfieCameraProps) 
             className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-full frost-btn-primary px-4 text-sm font-bold"
           >
             <Camera className="h-5 w-5" />
-            Open Live Camera (కెమెరా ఓపెన్ చేయండి)
+            Open Live Camera
           </button>
         )}
 
@@ -149,7 +149,7 @@ export function SelfieCamera({ onCapture, capturedDataUrl }: SelfieCameraProps) 
             className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-full frost-btn-primary px-4 text-sm font-bold"
           >
             <Camera className="h-5 w-5" />
-            Take Selfie (ఫోటో తీయండి)
+            Take Selfie
           </button>
         )}
 
@@ -160,7 +160,7 @@ export function SelfieCamera({ onCapture, capturedDataUrl }: SelfieCameraProps) 
             className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 active:scale-[0.98] hover:bg-slate-50 transition"
           >
             <RefreshCw className="h-4 w-4" />
-            Retake Selfie (మళ్ళీ తీయండి)
+            Retake Selfie
           </button>
         )}
       </div>

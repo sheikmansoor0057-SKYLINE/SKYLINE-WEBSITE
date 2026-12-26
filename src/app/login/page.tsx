@@ -121,7 +121,7 @@ export default function LoginPage() {
             Industrial Manpower • Attendance • Payroll • PF/ESI • Billing
           </p>
           <span className="inline-flex items-center rounded-full bg-[#ddeaff] border border-[#bed6ff] px-3.5 py-1.5 text-xs font-bold text-[#1d4ed8]">
-            7 Client Sites • 168+ Forklift Operators • 6 Supervisors
+            7 Client Sites • 168+ Forklift Operators • 7 Supervisors
           </span>
         </div>
 
@@ -130,7 +130,7 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-navy-800 mb-1.5">
-                Registered Mobile Number (మొబైల్ నంబర్)
+                Registered Mobile Number
               </label>
               <div className="relative">
                 <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7c8ea8]" />
@@ -148,7 +148,7 @@ export default function LoginPage() {
 
             <div>
               <label className="block text-xs font-bold text-navy-800 mb-1.5">
-                Password (పాస్‌వర్డ్)
+                Password
               </label>
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7c8ea8]" />

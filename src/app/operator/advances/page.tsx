@@ -35,7 +35,7 @@ export default function OperatorAdvancesPage() {
 
       <section className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
         <h2 className="text-sm font-extrabold text-slate-900 mb-3">
-          Salary Advances Taken (అడ్వాన్స్ వివరాలు)
+          Salary Advances Taken
         </h2>
         {loading ? (
           <p className="text-xs text-slate-500 py-4 text-center">Loading advances...</p>

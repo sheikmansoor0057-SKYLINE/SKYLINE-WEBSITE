@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, canAccessSite } from '@/lib/auth';
-import { dbCreateAttendance, dbGetAttendance, dbGetEmployeeById, dbGetSiteById } from '@/lib/store';
+import { dbCreateAttendance, dbGetAttendance, dbGetEmployeeById, dbGetSiteById, dbIsOtAllowedForSiteDate } from '@/lib/store';
 import { saveSelfieDataUrl } from '@/lib/selfie-storage';
 import { evaluateGeofence } from '@/lib/geofence';
 import { getTodayDate } from '@/lib/cycles';
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     const shiftDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.shiftDate ?? ''))
       ? String(body.shiftDate)
       : getTodayDate();
-    const otHours = shiftCode === 'OT' ? Math.max(1, Math.min(12, Number(body.otHours ?? 8))) : 0;
+    let otHours = shiftCode === 'OT' ? Math.max(1, Math.min(16, Number(body.otHours ?? 8))) : 0;
     const isOverride = Boolean(body.isSupervisorOverride);
 
     let employeeId: string;
@@ -110,6 +110,18 @@ export async function POST(req: NextRequest) {
       siteId = emp.siteId;
 
       const site = await dbGetSiteById(siteId);
+
+      // Gate OT punches strictly to dates enabled by Admin
+      if (shiftCode === 'OT') {
+        const otWindow = await dbIsOtAllowedForSiteDate(siteId, shiftDate);
+        if (!otWindow) {
+          return NextResponse.json(
+            { error: 'OT is not enabled by Admin for your site on this date' },
+            { status: 403 }
+          );
+        }
+        otHours = Math.min(otHours, otWindow.maxOtHours);
+      }
       if (body.latitude != null && body.longitude != null && site) {
         latitude = Number(body.latitude);
         longitude = Number(body.longitude);

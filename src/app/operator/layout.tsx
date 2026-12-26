@@ -14,7 +14,7 @@ export default async function OperatorLayout({ children }: { children: React.Rea
     <AppShell
       user={session}
       title="Skyline Operator"
-      subtitle="Attendance Punch • హాజరు నమోదు"
+      subtitle="Shift Attendance & Punch Log"
     >
       {children}
     </AppShell>

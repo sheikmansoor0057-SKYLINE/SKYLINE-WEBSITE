@@ -50,7 +50,7 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-roboto)', 'Roboto', 'system-ui', '-apple-system', 'Noto Sans Telugu', 'sans-serif'],
+        sans: ['var(--font-roboto)', 'Roboto', 'system-ui', '-apple-system', 'sans-serif'],
       },
       boxShadow: {
         frost: '0 10px 30px -12px rgba(37, 99, 235, 0.14), 0 2px 8px rgba(148, 163, 184, 0.10)',

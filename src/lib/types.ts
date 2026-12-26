@@ -10,6 +10,31 @@ export type GeofenceStatus = 'inside' | 'outside' | 'override';
 
 export type BillingStatusValue = 'Pending' | 'In Progress' | 'Done';
 
+export interface ShiftWindow {
+  start: string; // HH:MM
+  end: string;   // HH:MM
+}
+
+export type SiteShiftTimings = Record<ShiftCode, ShiftWindow>;
+
+export const DEFAULT_SHIFT_TIMINGS: SiteShiftTimings = {
+  A: { start: '06:00', end: '14:00' },
+  B: { start: '14:00', end: '22:00' },
+  C: { start: '22:00', end: '06:00' },
+  OT: { start: '18:00', end: '22:00' },
+};
+
+export interface OtWindow {
+  id: string;
+  siteId: string | null; // null = All Sites
+  siteName?: string;
+  otDate: string; // YYYY-MM-DD
+  maxOtHours: number;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface Site {
   id: string;
   code: string;
@@ -21,6 +46,7 @@ export interface Site {
   radiusMeters: number;
   address: string;
   clientContact: string;
+  shiftTimings?: SiteShiftTimings;
   activeOperatorCount?: number;
   supervisorCount?: number;
 }
@@ -106,6 +132,14 @@ export interface AttendanceRecord {
   distanceMeters: number | null;
   geofenceStatus: GeofenceStatus;
   selfieFilename: string | null;
+  punchedOutAt?: string | null;
+  outLatitude?: number | null;
+  outLongitude?: number | null;
+  outDistanceMeters?: number | null;
+  outGeofenceStatus?: GeofenceStatus | null;
+  outSelfieFilename?: string | null;
+  workedHours?: number | null;
+  selfieDeletedAt?: string | null;
   status: AttendanceStatus;
   approvedBy: string | null;
   approvedByName?: string | null;

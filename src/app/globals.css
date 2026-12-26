@@ -10,7 +10,7 @@
 html,
 body {
   min-height: 100%;
-  font-family: var(--font-roboto), 'Roboto', system-ui, -apple-system, 'Noto Sans Telugu', sans-serif;
+  font-family: var(--font-roboto), 'Roboto', system-ui, -apple-system, sans-serif;
   font-size: 16px;
   line-height: 1.5;
   color: #121d33;

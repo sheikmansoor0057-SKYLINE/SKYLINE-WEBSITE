@@ -68,3 +68,31 @@ export async function readSelfieBuffer(
   if (!fs.existsSync(filePath)) return null;
   return { buffer: fs.readFileSync(filePath), mime };
 }
+
+/**
+ * Deletes selfie image files from private Supabase Storage or local disk.
+ * Used by the weekly 7-day auto-cleanup job (attendance text history is preserved forever).
+ */
+export async function deleteSelfieObjects(filenames: string[]): Promise<number> {
+  const clean = filenames
+    .map((f) => path.basename(f))
+    .filter((f) => Boolean(f) && /^[a-zA-Z0-9._-]+$/.test(f));
+  if (clean.length === 0) return 0;
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase.storage.from(getSelfieBucket()).remove(clean);
+    if (error) throw new Error(`Selfie cleanup failed: ${error.message}`);
+    return Array.isArray(data) ? data.length : clean.length;
+  }
+
+  let deleted = 0;
+  for (const name of clean) {
+    const filePath = path.join(SELFIE_DIR, name);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      deleted += 1;
+    }
+  }
+  return deleted;
+}

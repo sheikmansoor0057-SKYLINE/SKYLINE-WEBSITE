@@ -17,12 +17,15 @@ import type {
   BillingStatusValue,
   CycleType,
   Employee,
+  OtWindow,
   Role,
   ShiftCode,
   ShiftNote,
   Site,
   SiteBillingStatus,
+  SiteShiftTimings,
 } from './types';
+import { deleteSelfieObjects } from './selfie-storage';
 
 export interface UserRecord {
   id: string;
@@ -83,6 +86,14 @@ function mapPgAttendance(row: Record<string, unknown>, empById: Map<string, { fu
     distanceMeters: row.distance_meters != null ? Number(row.distance_meters) : null,
     geofenceStatus: row.geofence_status as AttendanceRecord['geofenceStatus'],
     selfieFilename: row.selfie_object_path ? String(row.selfie_object_path) : null,
+    punchedOutAt: row.punched_out_at ? String(row.punched_out_at) : null,
+    outLatitude: row.out_latitude != null ? Number(row.out_latitude) : null,
+    outLongitude: row.out_longitude != null ? Number(row.out_longitude) : null,
+    outDistanceMeters: row.out_distance_meters != null ? Number(row.out_distance_meters) : null,
+    outGeofenceStatus: row.out_geofence_status ? (row.out_geofence_status as AttendanceRecord['geofenceStatus']) : null,
+    outSelfieFilename: row.out_selfie_object_path ? String(row.out_selfie_object_path) : null,
+    workedHours: row.worked_hours != null ? Number(row.worked_hours) : null,
+    selfieDeletedAt: row.selfie_deleted_at ? String(row.selfie_deleted_at) : null,
     status: row.status as AttendanceRecord['status'],
     approvedBy: approverId,
     approvedByName: approverId ? userNameById.get(approverId) ?? null : null,
@@ -174,12 +185,17 @@ export async function dbGetSiteById(id: string): Promise<Site | null> {
 
 export async function dbUpdateSite(
   id: string,
-  patch: Partial<Pick<Site, 'latitude' | 'longitude' | 'radiusMeters' | 'forkliftCount' | 'address' | 'clientContact'>>
+  patch: Partial<
+    Pick<
+      Site,
+      'latitude' | 'longitude' | 'radiusMeters' | 'forkliftCount' | 'address' | 'clientContact' | 'shiftTimings'
+    >
+  >
 ): Promise<Site | null> {
   const existing = await dbGetSiteById(id);
   if (!existing) return null;
 
-  const next = {
+  const base = {
     latitude: patch.latitude != null ? Number(patch.latitude) : existing.latitude,
     longitude: patch.longitude != null ? Number(patch.longitude) : existing.longitude,
     radius_meters:
@@ -188,10 +204,16 @@ export async function dbUpdateSite(
     address: patch.address != null ? String(patch.address).trim() : existing.address,
     client_contact: patch.clientContact != null ? String(patch.clientContact).trim() : existing.clientContact,
   };
+  const nextTimings: SiteShiftTimings | undefined = patch.shiftTimings ?? existing.shiftTimings;
 
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
-    const { data, error } = await sb.from('sites').update(next).eq('id', id).select('*').single();
+    const { data, error } = await sb
+      .from('sites')
+      .update({ ...base, shift_timings: nextTimings })
+      .eq('id', id)
+      .select('*')
+      .single();
     if (error) throw new Error(error.message);
     return mapSite(data as Record<string, unknown>);
   }
@@ -199,9 +221,18 @@ export async function dbUpdateSite(
   const db = getDb();
   db.prepare(`
     UPDATE sites
-    SET latitude = ?, longitude = ?, radius_meters = ?, forklift_count = ?, address = ?, client_contact = ?
+    SET latitude = ?, longitude = ?, radius_meters = ?, forklift_count = ?, address = ?, client_contact = ?, shift_timings_json = ?
     WHERE id = ?
-  `).run(next.latitude, next.longitude, next.radius_meters, next.forklift_count, next.address, next.client_contact, id);
+  `).run(
+    base.latitude,
+    base.longitude,
+    base.radius_meters,
+    base.forklift_count,
+    base.address,
+    base.client_contact,
+    JSON.stringify(nextTimings),
+    id
+  );
   const updated = db.prepare('SELECT * FROM sites WHERE id = ?').get(id) as Record<string, unknown>;
   return mapSite(updated);
 }
@@ -930,19 +961,261 @@ export async function dbBulkApproveAttendance(opts: {
 
 export async function dbFindAttendanceBySelfie(filename: string): Promise<{ employeeId: string; siteId: string } | null> {
   if (isSupabaseConfigured()) {
-    const { data } = await getSupabaseAdmin()
+    const sb = getSupabaseAdmin();
+    const { data: inRow } = await sb
       .from('attendance')
       .select('employee_id, site_id')
       .eq('selfie_object_path', filename)
       .limit(1)
       .maybeSingle();
-    if (!data) return null;
-    return { employeeId: String(data.employee_id), siteId: String(data.site_id) };
+    if (inRow) return { employeeId: String(inRow.employee_id), siteId: String(inRow.site_id) };
+    const { data: outRow } = await sb
+      .from('attendance')
+      .select('employee_id, site_id')
+      .eq('out_selfie_object_path', filename)
+      .limit(1)
+      .maybeSingle();
+    if (outRow) return { employeeId: String(outRow.employee_id), siteId: String(outRow.site_id) };
+    return null;
   }
   const row = getDb()
-    .prepare('SELECT employee_id, site_id FROM attendance WHERE selfie_filename = ? LIMIT 1')
-    .get(filename) as { employee_id: string; site_id: string } | undefined;
+    .prepare('SELECT employee_id, site_id FROM attendance WHERE selfie_filename = ? OR out_selfie_filename = ? LIMIT 1')
+    .get(filename, filename) as { employee_id: string; site_id: string } | undefined;
   return row ? { employeeId: row.employee_id, siteId: row.site_id } : null;
+}
+
+export async function dbPunchOutAttendance(
+  id: string,
+  payload: {
+    latitude: number | null;
+    longitude: number | null;
+    distanceMeters: number | null;
+    geofenceStatus: 'inside' | 'outside' | 'override';
+    outSelfieFilename: string | null;
+  }
+): Promise<AttendanceRecord | null> {
+  const existing = await dbGetAttendanceById(id);
+  if (!existing) return null;
+
+  const punchedOutAt = new Date().toISOString();
+  const inMs = new Date(existing.punchedAt).getTime();
+  const outMs = new Date(punchedOutAt).getTime();
+  const workedHours = Number.isFinite(inMs) && outMs > inMs
+    ? Math.round(((outMs - inMs) / 3600000) * 100) / 100
+    : 0;
+
+  if (isSupabaseConfigured()) {
+    const { error } = await getSupabaseAdmin()
+      .from('attendance')
+      .update({
+        punched_out_at: punchedOutAt,
+        out_latitude: payload.latitude,
+        out_longitude: payload.longitude,
+        out_distance_meters: payload.distanceMeters,
+        out_geofence_status: payload.geofenceStatus,
+        out_selfie_object_path: payload.outSelfieFilename,
+        worked_hours: workedHours,
+      })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+    return dbGetAttendanceById(id);
+  }
+
+  getDb()
+    .prepare(`
+      UPDATE attendance
+      SET punched_out_at = ?, out_latitude = ?, out_longitude = ?, out_distance_meters = ?,
+          out_geofence_status = ?, out_selfie_filename = ?, worked_hours = ?
+      WHERE id = ?
+    `)
+    .run(
+      punchedOutAt,
+      payload.latitude,
+      payload.longitude,
+      payload.distanceMeters,
+      payload.geofenceStatus,
+      payload.outSelfieFilename,
+      workedHours,
+      id
+    );
+  return dbGetAttendanceById(id);
+}
+
+/**
+ * Deletes selfie images older than `retentionDays` (default 7 days) from Storage/disk,
+ * while strictly keeping attendance timestamps, GPS, geofence badge, worked hours & approvals forever.
+ */
+export async function dbCleanupOldSelfies(retentionDays = 7): Promise<{ recordsCleaned: number; filesDeleted: number }> {
+  const cutoffIso = new Date(Date.now() - retentionDays * 86400000).toISOString();
+  const nowIso = new Date().toISOString();
+
+  if (isSupabaseConfigured()) {
+    const sb = getSupabaseAdmin();
+    const { data: rows, error } = await sb
+      .from('attendance')
+      .select('id, selfie_object_path, out_selfie_object_path')
+      .lt('punched_at', cutoffIso)
+      .is('selfie_deleted_at', null);
+    if (error) throw new Error(error.message);
+
+    const targets = (rows ?? []).filter((r) => r.selfie_object_path || r.out_selfie_object_path);
+    if (targets.length === 0) return { recordsCleaned: 0, filesDeleted: 0 };
+
+    const files: string[] = [];
+    for (const r of targets) {
+      if (r.selfie_object_path) files.push(String(r.selfie_object_path));
+      if (r.out_selfie_object_path) files.push(String(r.out_selfie_object_path));
+    }
+    const filesDeleted = await deleteSelfieObjects(files);
+    const ids = targets.map((r) => String(r.id));
+    await sb
+      .from('attendance')
+      .update({
+        selfie_object_path: null,
+        out_selfie_object_path: null,
+        selfie_deleted_at: nowIso,
+      })
+      .in('id', ids);
+
+    return { recordsCleaned: ids.length, filesDeleted };
+  }
+
+  const db = getDb();
+  const rows = db
+    .prepare(`
+      SELECT id, selfie_filename, out_selfie_filename
+      FROM attendance
+      WHERE punched_at < ? AND selfie_deleted_at IS NULL
+        AND (selfie_filename IS NOT NULL OR out_selfie_filename IS NOT NULL)
+    `)
+    .all(cutoffIso) as Array<{ id: string; selfie_filename: string | null; out_selfie_filename: string | null }>;
+
+  if (rows.length === 0) return { recordsCleaned: 0, filesDeleted: 0 };
+  const files: string[] = [];
+  for (const r of rows) {
+    if (r.selfie_filename) files.push(r.selfie_filename);
+    if (r.out_selfie_filename) files.push(r.out_selfie_filename);
+  }
+  const filesDeleted = await deleteSelfieObjects(files);
+  const stmt = db.prepare('UPDATE attendance SET selfie_filename = NULL, out_selfie_filename = NULL, selfie_deleted_at = ? WHERE id = ?');
+  for (const r of rows) stmt.run(nowIso, r.id);
+  return { recordsCleaned: rows.length, filesDeleted };
+}
+
+/* ==================== OT WINDOWS (Admin-Controlled OT Days) ==================== */
+
+export async function dbGetOtWindows(opts: { siteId?: string; date?: string } = {}): Promise<OtWindow[]> {
+  const sites = await dbGetSites(false);
+  const siteMap = new Map(sites.map((s) => [s.id, s.name]));
+
+  if (isSupabaseConfigured()) {
+    const sb = getSupabaseAdmin();
+    let q = sb.from('ot_windows').select('*').order('ot_date', { ascending: false });
+    if (opts.date) q = q.eq('ot_date', opts.date);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    let list = (data ?? []).map((r) => ({
+      id: String(r.id),
+      siteId: r.site_id ? String(r.site_id) : null,
+      siteName: r.site_id ? siteMap.get(String(r.site_id)) ?? String(r.site_id) : 'All Sites',
+      otDate: String(r.ot_date),
+      maxOtHours: Number(r.max_ot_hours ?? 8),
+      notes: String(r.notes ?? ''),
+      createdBy: String(r.created_by),
+      createdAt: String(r.created_at),
+    }));
+    if (opts.siteId) {
+      list = list.filter((w) => w.siteId === null || w.siteId === opts.siteId);
+    }
+    return list;
+  }
+
+  const rows = getDb()
+    .prepare('SELECT * FROM ot_windows ORDER BY ot_date DESC')
+    .all() as Array<Record<string, unknown>>;
+  let list = rows.map((r) => ({
+    id: String(r.id),
+    siteId: r.site_id ? String(r.site_id) : null,
+    siteName: r.site_id ? siteMap.get(String(r.site_id)) ?? String(r.site_id) : 'All Sites',
+    otDate: String(r.ot_date),
+    maxOtHours: Number(r.max_ot_hours ?? 8),
+    notes: String(r.notes ?? ''),
+    createdBy: String(r.created_by),
+    createdAt: String(r.created_at),
+  }));
+  if (opts.date) list = list.filter((w) => w.otDate === opts.date);
+  if (opts.siteId) list = list.filter((w) => w.siteId === null || w.siteId === opts.siteId);
+  return list;
+}
+
+export async function dbIsOtAllowedForSiteDate(siteId: string, date: string): Promise<OtWindow | null> {
+  const list = await dbGetOtWindows({ siteId, date });
+  // Prefer site-specific rule over all-sites rule
+  return list.find((w) => w.siteId === siteId) ?? list.find((w) => w.siteId === null) ?? null;
+}
+
+export async function dbCreateOtWindow(input: {
+  siteId: string | null;
+  otDate: string;
+  maxOtHours: number;
+  notes: string;
+  createdBy: string;
+}): Promise<OtWindow> {
+  const id = `ot-${crypto.randomUUID().slice(0, 8)}`;
+  const nowIso = new Date().toISOString();
+
+  if (isSupabaseConfigured()) {
+    const { data, error } = await getSupabaseAdmin()
+      .from('ot_windows')
+      .insert({
+        id,
+        site_id: input.siteId,
+        ot_date: input.otDate,
+        max_ot_hours: input.maxOtHours,
+        notes: input.notes,
+        created_by: input.createdBy,
+        created_at: nowIso,
+      })
+      .select('*')
+      .single();
+    if (error) {
+      if (error.code === '23505') throw new Error('OT window already exists for this site and date');
+      throw new Error(error.message);
+    }
+    const siteName = data.site_id ? (await dbGetSiteById(String(data.site_id)))?.name ?? String(data.site_id) : 'All Sites';
+    return {
+      id: String(data.id),
+      siteId: data.site_id ? String(data.site_id) : null,
+      siteName,
+      otDate: String(data.ot_date),
+      maxOtHours: Number(data.max_ot_hours),
+      notes: String(data.notes ?? ''),
+      createdBy: String(data.created_by),
+      createdAt: String(data.created_at),
+    };
+  }
+
+  const db = getDb();
+  const dup = db
+    .prepare('SELECT id FROM ot_windows WHERE COALESCE(site_id, ?) = COALESCE(?, ?) AND ot_date = ?')
+    .get('__ALL__', input.siteId, '__ALL__', input.otDate);
+  if (dup) throw new Error('OT window already exists for this site and date');
+
+  db.prepare(
+    'INSERT INTO ot_windows (id, site_id, ot_date, max_ot_hours, notes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, input.siteId, input.otDate, input.maxOtHours, input.notes, input.createdBy, nowIso);
+  const list = await dbGetOtWindows({ date: input.otDate });
+  return list.find((w) => w.id === id)!;
+}
+
+export async function dbDeleteOtWindow(id: string): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    const { error } = await getSupabaseAdmin().from('ot_windows').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    return true;
+  }
+  const res = getDb().prepare('DELETE FROM ot_windows WHERE id = ?').run(id);
+  return Number(res.changes) > 0;
 }
 
 /* ==================== SHIFT NOTES ==================== */
