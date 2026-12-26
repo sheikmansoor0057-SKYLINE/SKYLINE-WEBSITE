@@ -30,6 +30,7 @@ import {
   HardHat,
 } from 'lucide-react';
 import type { Role, UserSession } from '@/lib/types';
+import { AvatarPickerModal, UserAvatar } from './UserAvatar';
 
 interface NavItem {
   href: string;
@@ -82,6 +83,23 @@ export function AppShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pendingBadge, setPendingBadge] = useState<number>(0);
   const [topSearch, setTopSearch] = useState('');
+  const [avatarFilename, setAvatarFilename] = useState<string | null>(user.avatarFilename ?? null);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+
+  useEffect(() => {
+    setAvatarFilename(user.avatarFilename ?? null);
+  }, [user.avatarFilename]);
+
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.user && 'avatarFilename' in d.user) {
+          setAvatarFilename(d.user.avatarFilename ?? null);
+        }
+      })
+      .catch(() => {});
+  }, [user.userId]);
 
   const navItems =
     user.role === 'admin'
@@ -125,12 +143,6 @@ export function AppShell({
 
   const roleBadgeLabel = (role: Role) =>
     role === 'admin' ? 'Chairman' : role === 'supervisor' ? 'Supervisor' : 'Operator';
-
-  const initials = user.name
-    .split(' ')
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() || '')
-    .join('');
 
   return (
     <div className="min-h-screen flex">
@@ -211,9 +223,15 @@ export function AppShell({
           <div className="px-3.5 pb-4 pt-1 border-t border-white/70">
             <div className="flex items-center justify-between gap-2 pt-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3b82f6] to-[#6366f1] text-xs font-bold text-white shadow-sm">
-                  {initials}
-                </div>
+                <UserAvatar
+                  key={avatarFilename || 'sidebar-initials'}
+                  name={user.name}
+                  avatarFilename={avatarFilename}
+                  size="sm"
+                  showCameraBadge
+                  onClick={() => setAvatarModalOpen(true)}
+                  title="Tap to change profile photo"
+                />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-navy-900 truncate">{user.name}</p>
                   <p className="text-[10.5px] font-medium text-[#6c7f9e]">
@@ -290,10 +308,17 @@ export function AppShell({
         <header className="sticky top-0 z-20 pt-safe px-4 sm:px-6 pt-3 pb-2">
           {isMobileRole ? (
             <div className="mx-auto max-w-lg frost-card px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#005EB8] to-[#E65100] text-white shadow-frost-glow">
-                  <HardHat className="h-5 w-5" />
-                </div>
+              <div className="flex items-center gap-3 min-w-0">
+                <UserAvatar
+                  key={avatarFilename || 'mobile-initials'}
+                  name={user.name}
+                  avatarFilename={avatarFilename}
+                  size="md"
+                  shape="circle"
+                  showCameraBadge
+                  onClick={() => setAvatarModalOpen(true)}
+                  title="Tap to update your profile photo"
+                />
                 <div className="min-w-0">
                   <h1 className="text-[15px] font-bold text-navy-900 truncate leading-tight">{title}</h1>
                   {subtitle && <p className="text-[11px] font-medium text-[#526787] truncate">{subtitle}</p>}
@@ -336,6 +361,20 @@ export function AppShell({
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAvatarModalOpen(true)}
+                  className="lg:hidden flex items-center justify-center shrink-0"
+                  aria-label="Update profile photo"
+                >
+                  <UserAvatar
+                    key={avatarFilename || 'topbar-initials'}
+                    name={user.name}
+                    avatarFilename={avatarFilename}
+                    size="sm"
+                    showCameraBadge
+                  />
+                </button>
                 <Link
                   href="/admin/attendance"
                   className="relative flex h-10 w-10 items-center justify-center rounded-full frost-inner text-[#526787] hover:text-[#2563eb] transition"
@@ -406,6 +445,18 @@ export function AppShell({
           </div>
         )}
       </div>
+
+      <AvatarPickerModal
+        open={avatarModalOpen}
+        onClose={() => setAvatarModalOpen(false)}
+        name={user.name}
+        roleLabel={roleBadgeLabel(user.role)}
+        avatarFilename={avatarFilename}
+        onUpdated={(next) => {
+          setAvatarFilename(next);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

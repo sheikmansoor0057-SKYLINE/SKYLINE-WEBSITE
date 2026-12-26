@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
       mobile: user.mobile,
       role: user.role,
       siteIds: user.siteIds,
+      avatarFilename: user.avatarFilename ?? null,
     };
 
     const res = NextResponse.json({ user: session });

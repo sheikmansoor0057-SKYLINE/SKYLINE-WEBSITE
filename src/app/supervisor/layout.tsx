@@ -14,7 +14,7 @@ export default async function SupervisorLayout({ children }: { children: React.R
     <AppShell
       user={session}
       title="Supervisor Desk"
-      subtitle="Shift Approvals • Overrides • Notes"
+      subtitle="Shift Approvals • Overrides • Operators"
     >
       {children}
     </AppShell>

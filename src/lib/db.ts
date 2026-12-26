@@ -109,6 +109,7 @@ function initSchema(db: DatabaseSync) {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('admin', 'supervisor', 'operator')),
       site_ids_json TEXT NOT NULL DEFAULT '[]',
+      avatar_filename TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -227,6 +228,7 @@ function initSchema(db: DatabaseSync) {
   safeAlter('ALTER TABLE attendance ADD COLUMN out_selfie_filename TEXT');
   safeAlter('ALTER TABLE attendance ADD COLUMN worked_hours REAL');
   safeAlter('ALTER TABLE attendance ADD COLUMN selfie_deleted_at TEXT');
+  safeAlter('ALTER TABLE users ADD COLUMN avatar_filename TEXT');
 }
 
 export function getSetting(db: DatabaseSync, key: string, fallback: string): string {

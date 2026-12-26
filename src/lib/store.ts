@@ -36,6 +36,7 @@ export interface UserRecord {
   passwordHash?: string;
   role: Role;
   siteIds: string[];
+  avatarFilename?: string | null;
   createdAt: string;
 }
 
@@ -499,7 +500,7 @@ export async function dbGetUsers(): Promise<UserRecord[]> {
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
     const [{ data: uRows, error }, { data: eRows }] = await Promise.all([
-      sb.from('users').select('id, employee_id, name, mobile, role, site_ids, created_at'),
+      sb.from('users').select('id, employee_id, name, mobile, role, site_ids, avatar_filename, created_at'),
       sb.from('employees').select('id, emp_code'),
     ]);
     if (error) throw new Error(error.message);
@@ -514,6 +515,7 @@ export async function dbGetUsers(): Promise<UserRecord[]> {
         mobile: String(r.mobile),
         role: r.role as Role,
         siteIds: parseSiteIds(r.site_ids),
+        avatarFilename: r.avatar_filename ? String(r.avatar_filename) : null,
         createdAt: String(r.created_at),
       }))
       .sort((a, b) => (order[a.role] ?? 9) - (order[b.role] ?? 9) || a.name.localeCompare(b.name));
@@ -521,7 +523,7 @@ export async function dbGetUsers(): Promise<UserRecord[]> {
 
   const rows = getDb()
     .prepare(`
-      SELECT u.id, u.employee_id, u.name, u.mobile, u.role, u.site_ids_json, u.created_at, e.emp_code
+      SELECT u.id, u.employee_id, u.name, u.mobile, u.role, u.site_ids_json, u.avatar_filename, u.created_at, e.emp_code
       FROM users u LEFT JOIN employees e ON e.id = u.employee_id
       ORDER BY CASE u.role WHEN 'admin' THEN 1 WHEN 'supervisor' THEN 2 ELSE 3 END, u.name
     `)
@@ -534,6 +536,7 @@ export async function dbGetUsers(): Promise<UserRecord[]> {
     mobile: String(r.mobile),
     role: r.role as Role,
     siteIds: parseSiteIds(r.site_ids_json),
+    avatarFilename: r.avatar_filename ? String(r.avatar_filename) : null,
     createdAt: String(r.created_at),
   }));
 }
@@ -542,8 +545,8 @@ export async function dbGetUserByMobile(mobile: string, includeHash = false): Pr
   if (isSupabaseConfigured()) {
     const sb = getSupabaseAdmin();
     const cols = includeHash
-      ? 'id, employee_id, name, mobile, password_hash, role, site_ids, created_at'
-      : 'id, employee_id, name, mobile, role, site_ids, created_at';
+      ? 'id, employee_id, name, mobile, password_hash, role, site_ids, avatar_filename, created_at'
+      : 'id, employee_id, name, mobile, role, site_ids, avatar_filename, created_at';
     const { data } = await sb.from('users').select(cols).eq('mobile', mobile).maybeSingle();
     if (!data) return null;
     const d = data as unknown as Record<string, unknown>;
@@ -555,12 +558,13 @@ export async function dbGetUserByMobile(mobile: string, includeHash = false): Pr
       passwordHash: includeHash ? String(d.password_hash) : undefined,
       role: d.role as Role,
       siteIds: parseSiteIds(d.site_ids),
+      avatarFilename: d.avatar_filename ? String(d.avatar_filename) : null,
       createdAt: String(d.created_at),
     };
   }
 
   const row = getDb()
-    .prepare('SELECT id, employee_id, name, mobile, password_hash, role, site_ids_json, created_at FROM users WHERE mobile = ?')
+    .prepare('SELECT id, employee_id, name, mobile, password_hash, role, site_ids_json, avatar_filename, created_at FROM users WHERE mobile = ?')
     .get(mobile) as Record<string, unknown> | undefined;
   if (!row) return null;
   return {
@@ -571,6 +575,7 @@ export async function dbGetUserByMobile(mobile: string, includeHash = false): Pr
     passwordHash: includeHash ? String(row.password_hash) : undefined,
     role: row.role as Role,
     siteIds: parseSiteIds(row.site_ids_json),
+    avatarFilename: row.avatar_filename ? String(row.avatar_filename) : null,
     createdAt: String(row.created_at),
   };
 }
@@ -638,6 +643,7 @@ export async function dbUpdateUser(
     employeeId?: string | null;
     siteIds?: string[];
     newPassword?: string;
+    avatarFilename?: string | null;
   }
 ): Promise<UserRecord | null> {
   const existing = await dbGetUserById(id);
@@ -648,6 +654,7 @@ export async function dbUpdateUser(
   const nextRole = patch.role ?? existing.role;
   const nextEmployeeId = patch.employeeId !== undefined ? patch.employeeId : existing.employeeId;
   const nextSiteIds = patch.siteIds ?? existing.siteIds;
+  const nextAvatar = patch.avatarFilename !== undefined ? patch.avatarFilename : (existing.avatarFilename ?? null);
   const nextHash = patch.newPassword ? hashPassword(patch.newPassword) : null;
 
   if (isSupabaseConfigured()) {
@@ -658,6 +665,7 @@ export async function dbUpdateUser(
       role: nextRole,
       employee_id: nextEmployeeId,
       site_ids: nextSiteIds,
+      avatar_filename: nextAvatar,
     };
     if (nextHash) updateObj.password_hash = nextHash;
     const { error } = await sb.from('users').update(updateObj).eq('id', id);
@@ -671,12 +679,12 @@ export async function dbUpdateUser(
   } else {
     const db = getDb();
     if (nextHash) {
-      db.prepare('UPDATE users SET name = ?, mobile = ?, role = ?, employee_id = ?, site_ids_json = ?, password_hash = ? WHERE id = ?').run(
-        nextName, nextMobile, nextRole, nextEmployeeId, JSON.stringify(nextSiteIds), nextHash, id
+      db.prepare('UPDATE users SET name = ?, mobile = ?, role = ?, employee_id = ?, site_ids_json = ?, avatar_filename = ?, password_hash = ? WHERE id = ?').run(
+        nextName, nextMobile, nextRole, nextEmployeeId, JSON.stringify(nextSiteIds), nextAvatar, nextHash, id
       );
     } else {
-      db.prepare('UPDATE users SET name = ?, mobile = ?, role = ?, employee_id = ?, site_ids_json = ? WHERE id = ?').run(
-        nextName, nextMobile, nextRole, nextEmployeeId, JSON.stringify(nextSiteIds), id
+      db.prepare('UPDATE users SET name = ?, mobile = ?, role = ?, employee_id = ?, site_ids_json = ?, avatar_filename = ? WHERE id = ?').run(
+        nextName, nextMobile, nextRole, nextEmployeeId, JSON.stringify(nextSiteIds), nextAvatar, id
       );
     }
     if (nextRole === 'supervisor' && nextEmployeeId && nextSiteIds.length > 0) {
@@ -691,7 +699,44 @@ export async function dbUpdateUser(
     mobile: nextMobile,
     role: nextRole,
     siteIds: nextSiteIds,
+    avatarFilename: nextAvatar,
     createdAt: existing.createdAt,
+  };
+}
+
+export async function dbFindUserByAvatar(filename: string): Promise<UserRecord | null> {
+  if (isSupabaseConfigured()) {
+    const sb = getSupabaseAdmin();
+    const { data } = await sb
+      .from('users')
+      .select('id, employee_id, name, mobile, role, site_ids, avatar_filename, created_at')
+      .eq('avatar_filename', filename)
+      .maybeSingle();
+    if (!data) return null;
+    return {
+      id: String(data.id),
+      employeeId: data.employee_id ? String(data.employee_id) : null,
+      name: String(data.name),
+      mobile: String(data.mobile),
+      role: data.role as Role,
+      siteIds: parseSiteIds(data.site_ids),
+      avatarFilename: data.avatar_filename ? String(data.avatar_filename) : null,
+      createdAt: String(data.created_at),
+    };
+  }
+  const row = getDb()
+    .prepare('SELECT id, employee_id, name, mobile, role, site_ids_json, avatar_filename, created_at FROM users WHERE avatar_filename = ?')
+    .get(filename) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    employeeId: row.employee_id ? String(row.employee_id) : null,
+    name: String(row.name),
+    mobile: String(row.mobile),
+    role: row.role as Role,
+    siteIds: parseSiteIds(row.site_ids_json),
+    avatarFilename: row.avatar_filename ? String(row.avatar_filename) : null,
+    createdAt: String(row.created_at),
   };
 }
 

@@ -58,6 +58,7 @@ export interface UserSession {
   mobile: string;
   role: Role;
   siteIds: string[]; // For supervisor: assigned sites; for operator: [assignedSite]; for admin: all sites
+  avatarFilename?: string | null;
 }
 
 export interface Employee {
@@ -114,6 +115,7 @@ export interface OperatorProfileDTO {
   esiApplicable: boolean;
   dailyRate: number;
   otRate: number;
+  avatarFilename?: string | null;
 }
 
 export interface AttendanceRecord {

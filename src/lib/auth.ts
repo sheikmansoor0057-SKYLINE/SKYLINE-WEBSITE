@@ -76,6 +76,7 @@ export function verifySessionToken(token: string | undefined): UserSession | nul
       mobile: parsed.mobile,
       role: parsed.role as Role,
       siteIds: Array.isArray(parsed.siteIds) ? parsed.siteIds : [],
+      avatarFilename: parsed.avatarFilename ? String(parsed.avatarFilename) : null,
     };
   } catch {
     return null;
