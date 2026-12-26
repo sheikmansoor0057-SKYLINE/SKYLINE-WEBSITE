@@ -140,14 +140,14 @@ export function AppShell({
           {/* Brand */}
           <div className="px-5 pt-6 pb-4">
             <Link href="/admin" className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#3b82f6] to-[#2563eb] text-white shadow-frost-glow">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#005EB8] to-[#E65100] text-white shadow-frost-glow">
                 <HardHat className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[15px] font-bold tracking-tight text-navy-900 leading-tight">
-                  Skyline<span className="text-[#2563eb]">Ops</span>
+                <p className="text-[15px] font-bold tracking-tight text-[#005EB8] leading-tight">
+                  Skyline<span className="text-[#E65100]"> Agency</span>
                 </p>
-                <p className="text-[11px] font-medium text-[#6c7f9e]">Agency Command</p>
+                <p className="text-[11px] font-medium text-[#4f6280]">Operations Portal</p>
               </div>
             </Link>
           </div>
@@ -164,20 +164,20 @@ export function AppShell({
                   href={item.href}
                   className={`flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-[13.5px] font-medium transition ${
                     active
-                      ? 'bg-gradient-to-r from-[#cfe1ff] to-[#e1edff] text-[#1d4ed8] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-                      : 'text-[#526787] hover:bg-white/60 hover:text-navy-900'
+                      ? 'bg-[#005EB8] text-white font-bold shadow-[0_6px_14px_-6px_rgba(0,94,184,0.55)]'
+                      : 'text-[#425574] hover:bg-white/70 hover:text-[#005EB8]'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon
                       className={`h-[18px] w-[18px] shrink-0 ${
-                        active ? 'text-[#2563eb]' : 'text-[#6c7f9e]'
+                        active ? 'text-white' : 'text-[#526787]'
                       }`}
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
                   {showBadge && (
-                    <span className="inline-flex items-center justify-center min-w-[22px] h-[20px] rounded-full bg-[#f59e0b] px-1.5 text-[10px] font-bold text-white shadow-sm tabular-nums">
+                    <span className="inline-flex items-center justify-center min-w-[22px] h-[20px] rounded-full bg-[#E65100] px-1.5 text-[10px] font-bold text-white shadow-sm tabular-nums">
                       {pendingBadge}
                     </span>
                   )}
@@ -291,7 +291,7 @@ export function AppShell({
           {isMobileRole ? (
             <div className="mx-auto max-w-lg frost-card px-4 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#3b82f6] to-[#2563eb] text-white shadow-frost-glow">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#005EB8] to-[#E65100] text-white shadow-frost-glow">
                   <HardHat className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">

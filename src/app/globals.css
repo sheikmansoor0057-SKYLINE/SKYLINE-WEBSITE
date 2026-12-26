@@ -42,18 +42,24 @@ body {
   }
 
   .frost-btn-primary {
-    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    background: linear-gradient(135deg, #005EB8 0%, #00478D 100%);
     color: #ffffff;
-    box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.48);
-    border: 1px solid rgba(147, 197, 253, 0.35);
+    box-shadow: 0 8px 18px -6px rgba(0, 94, 184, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.25);
     transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
   }
   .frost-btn-primary:hover {
-    filter: brightness(1.05);
-    box-shadow: 0 10px 22px -6px rgba(37, 99, 235, 0.58);
+    filter: brightness(1.06);
+    box-shadow: 0 10px 22px -6px rgba(0, 94, 184, 0.58);
   }
   .frost-btn-primary:active {
     transform: scale(0.98);
+  }
+
+  .btn-orange {
+    background: linear-gradient(135deg, #E65100 0%, #cc4800 100%);
+    color: #ffffff;
+    box-shadow: 0 8px 18px -6px rgba(230, 81, 0, 0.45);
   }
 
   .frost-input {
@@ -99,11 +105,11 @@ main form.rounded-2xl.bg-white {
   }
 }
 
-/* Soften dark slate hero banners on sub-pages into the airy blue gradient hero */
+/* Ocean Blue (#005EB8) hero banners with subtle Orange (#E65100) glow */
 main div.rounded-2xl.bg-slate-900 {
-  background: linear-gradient(135deg, #2b6ef2 0%, #3b82f6 55%, #5b9bff 100%);
+  background: linear-gradient(130deg, #00478D 0%, #005EB8 68%, #E65100 140%);
   border: 1px solid rgba(255, 255, 255, 0.38);
-  box-shadow: 0 12px 28px -10px rgba(37, 99, 235, 0.36);
+  box-shadow: 0 12px 28px -10px rgba(0, 94, 184, 0.38);
   border-radius: 22px;
 }
 
@@ -132,12 +138,12 @@ main table tbody tr:hover {
   background: rgba(235, 243, 255, 0.48) !important;
 }
 
-/* Harmonized royal-blue primary pills */
+/* Harmonized Ocean Blue (#005EB8) & Orange (#E65100) primary pills */
 main button.bg-slate-900,
 main a.bg-slate-900 {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+  background: linear-gradient(135deg, #005EB8 0%, #00478D 100%) !important;
   color: #ffffff !important;
-  box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.42);
+  box-shadow: 0 8px 18px -6px rgba(0, 94, 184, 0.42);
   border-color: transparent !important;
 }
 main button.bg-slate-900:hover,
@@ -147,9 +153,9 @@ main a.bg-slate-900:hover {
 
 main button.bg-amber-500,
 main a.bg-amber-500 {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+  background: linear-gradient(135deg, #E65100 0%, #cc4800 100%) !important;
   color: #ffffff !important;
-  box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.40);
+  box-shadow: 0 8px 18px -6px rgba(230, 81, 0, 0.40);
   border-color: transparent !important;
 }
 
