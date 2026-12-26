@@ -49,14 +49,17 @@ export async function GET(req: NextRequest) {
   const statusFilter = url.searchParams.get('status') || '';
   const roleFilter = url.searchParams.get('role') || '';
   const cycleFilter = url.searchParams.get('cycle') || '';
+  const scope = url.searchParams.get('scope') || '';
   const search = (url.searchParams.get('search') || '').trim().toLowerCase();
 
-  if (siteIdFilter && !canAccessSite(session, siteIdFilter)) {
+  const isSupervisorAllOperators = session.role === 'supervisor' && scope === 'all' && roleFilter === 'operator';
+
+  if (siteIdFilter && !isSupervisorAllOperators && !canAccessSite(session, siteIdFilter)) {
     return NextResponse.json({ error: 'Access denied for this site' }, { status: 403 });
   }
 
   let employees = await dbGetEmployees();
-  if (session.role === 'supervisor') {
+  if (session.role === 'supervisor' && !isSupervisorAllOperators) {
     employees = employees.filter((e) => session.siteIds.includes(e.siteId));
   }
   if (siteIdFilter) employees = employees.filter((e) => e.siteId === siteIdFilter);

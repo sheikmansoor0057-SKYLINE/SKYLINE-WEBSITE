@@ -434,6 +434,9 @@ export async function dbUpdateEmployee(id: string, patch: Partial<CreateEmployee
     const sb = getSupabaseAdmin();
     const { data, error } = await sb.from('employees').update(merged).eq('id', id).select('*').single();
     if (error) throw new Error(error.message);
+    if (merged.role === 'operator' && merged.site_id !== existing.siteId) {
+      await sb.from('users').update({ site_ids: [merged.site_id] }).eq('employee_id', id).eq('role', 'operator');
+    }
     const site = await dbGetSiteById(merged.site_id);
     return mapEmployee({ ...(data as Record<string, unknown>), site_name: site?.name, billing_cycle: site?.billingCycle });
   }
@@ -457,6 +460,11 @@ export async function dbUpdateEmployee(id: string, patch: Partial<CreateEmployee
       merged.monthly_basic_da, merged.monthly_hra, merged.daily_rate, merged.ot_rate, merged.paid_days_cap,
       merged.pf_applicable ? 1 : 0, merged.esi_applicable ? 1 : 0, merged.is_age_58_plus ? 1 : 0, id
     );
+  if (merged.role === 'operator' && merged.site_id !== existing.siteId) {
+    getDb()
+      .prepare("UPDATE users SET site_ids_json = ? WHERE employee_id = ? AND role = 'operator'")
+      .run(JSON.stringify([merged.site_id]), id);
+  }
   return dbGetEmployeeById(id);
 }
 

@@ -29,6 +29,7 @@ interface SafeOperator {
 export default function SupervisorOperatorsPage() {
   const [sites, setSites] = useState<Site[]>([]);
   const [operators, setOperators] = useState<SafeOperator[]>([]);
+  const [viewScope, setViewScope] = useState<'mine' | 'all'>('all');
   const [siteFilter, setSiteFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Active' | 'Exited' | 'All'>('Active');
   const [search, setSearch] = useState('');
@@ -53,7 +54,7 @@ export default function SupervisorOperatorsPage() {
     setLoading(true);
     const [sRes, eRes] = await Promise.all([
       fetch('/api/sites'),
-      fetch('/api/employees?role=operator'),
+      fetch('/api/employees?role=operator&scope=all'),
     ]);
     if (sRes.ok) {
       const sList: Site[] = (await sRes.json()).sites ?? [];
@@ -156,8 +157,12 @@ export default function SupervisorOperatorsPage() {
     }
   };
 
-  const filtered = operators.filter((op) => {
-    if (siteFilter && op.siteId !== siteFilter) return false;
+  const mySiteIds = new Set(sites.map((s) => s.id));
+  const myOps = operators.filter((o) => mySiteIds.has(o.siteId));
+  const scopedOps = viewScope === 'mine' ? myOps : operators;
+
+  const filtered = scopedOps.filter((op) => {
+    if (viewScope === 'mine' && siteFilter && op.siteId !== siteFilter) return false;
     if (statusFilter !== 'All' && op.status !== statusFilter) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -173,8 +178,8 @@ export default function SupervisorOperatorsPage() {
     return true;
   });
 
-  const activeCount = operators.filter((o) => o.status === 'Active').length;
-  const exitedCount = operators.filter((o) => o.status === 'Exited').length;
+  const activeCount = scopedOps.filter((o) => o.status === 'Active').length;
+  const exitedCount = scopedOps.filter((o) => o.status === 'Exited').length;
 
   return (
     <div className="space-y-4">
@@ -203,8 +208,37 @@ export default function SupervisorOperatorsPage() {
         </button>
       </div>
 
-      {/* Site filter chips (for multi-site supervisors) */}
-      {sites.length > 1 && (
+      {/* Scope Toggle: All Operators vs My Sites */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setViewScope('all');
+            setSiteFilter('');
+          }}
+          className={`min-h-[46px] rounded-xl text-xs font-bold border transition ${
+            viewScope === 'all'
+              ? 'bg-[#005EB8] text-white border-[#005EB8] shadow-sm'
+              : 'bg-white text-[#425574] border-[#dce7fa]'
+          }`}
+        >
+          All Operators ({operators.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewScope('mine')}
+          className={`min-h-[46px] rounded-xl text-xs font-bold border transition ${
+            viewScope === 'mine'
+              ? 'bg-[#E65100] text-white border-[#E65100] shadow-sm'
+              : 'bg-white text-[#425574] border-[#dce7fa]'
+          }`}
+        >
+          My Sites ({myOps.length})
+        </button>
+      </div>
+
+      {/* Site filter chips (for multi-site supervisors inside My Sites) */}
+      {viewScope === 'mine' && sites.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           <button
             type="button"
@@ -285,63 +319,83 @@ export default function SupervisorOperatorsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((op) => (
-            <div key={op.id} className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 space-y-1">
-                  <p className="text-[15px] font-bold text-navy-900 truncate">{op.fullName}</p>
-                  <p className="text-xs font-medium text-[#4f6280] tabular-nums">
-                    {op.empCode} • <span className="text-[#005EB8] font-bold">{op.siteName}</span>
-                  </p>
-                  <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs text-[#4f6280]">
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Phone className="h-3.5 w-3.5" /> {op.mobile || '—'}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5" /> {op.place || '—'}
-                    </span>
+          {filtered.map((op) => {
+            const isMine = mySiteIds.has(op.siteId);
+            const canRealign = isMine ? sites.length > 1 && op.status === 'Active' : sites.length > 0 && op.status === 'Active';
+            return (
+              <div key={op.id} className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[15px] font-bold text-navy-900 truncate">{op.fullName}</p>
+                    <p className="text-xs font-medium text-[#4f6280] tabular-nums">
+                      {op.empCode} • <span className={isMine ? 'text-[#005EB8] font-bold' : 'text-[#E65100] font-bold'}>{op.siteName}</span>
+                      {!isMine && <span className="text-[#647999]"> (Other Site)</span>}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs text-[#4f6280]">
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Phone className="h-3.5 w-3.5" /> {op.mobile || '—'}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5" /> {op.place || '—'}
+                      </span>
+                    </div>
                   </div>
+                  <Badge tone={op.status === 'Active' ? 'green' : 'red'}>
+                    {op.status === 'Active' ? 'Active' : 'Removed'}
+                  </Badge>
                 </div>
-                <Badge tone={op.status === 'Active' ? 'green' : 'red'}>
-                  {op.status === 'Active' ? 'Active' : 'Removed'}
-                </Badge>
-              </div>
 
-              <div className={`grid gap-2.5 ${sites.length > 1 && op.status === 'Active' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                {sites.length > 1 && op.status === 'Active' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRealignTarget(op);
-                      setTargetSiteId(op.siteId);
-                    }}
-                    className="min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#005EB8]/30 bg-[#eef6fc] text-xs font-bold text-[#005EB8] active:scale-[0.98]"
-                  >
-                    <ArrowLeftRight className="h-4 w-4" /> Realign Site
-                  </button>
+                {isMine ? (
+                  <div className={`grid gap-2.5 ${canRealign ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    {canRealign && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRealignTarget(op);
+                          setTargetSiteId(op.siteId);
+                        }}
+                        className="min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#005EB8]/30 bg-[#eef6fc] text-xs font-bold text-[#005EB8] active:scale-[0.98]"
+                      >
+                        <ArrowLeftRight className="h-4 w-4" /> Realign Site
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStatus(op)}
+                      className={`min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-full border text-xs font-bold active:scale-[0.98] ${
+                        op.status === 'Active'
+                          ? 'bg-[#ffe0e3] border-[#ffc0c8] text-[#b91c3c]'
+                          : 'bg-[#d4f7e7] border-[#aae9cc] text-[#066d42]'
+                      }`}
+                    >
+                      {op.status === 'Active' ? (
+                        <>
+                          <UserMinus className="h-4 w-4" /> Remove
+                        </>
+                      ) : (
+                        <>
+                          <RotateCcw className="h-4 w-4" /> Restore to Active
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  canRealign && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRealignTarget(op);
+                        setTargetSiteId(sites[0]?.id || '');
+                      }}
+                      className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-full border border-[#E65100]/35 bg-[#fff3eb] text-xs font-bold text-[#E65100] active:scale-[0.98]"
+                    >
+                      <ArrowLeftRight className="h-4 w-4" /> Align to My Site
+                    </button>
+                  )
                 )}
-                <button
-                  type="button"
-                  onClick={() => handleToggleStatus(op)}
-                  className={`min-h-[46px] inline-flex items-center justify-center gap-1.5 rounded-full border text-xs font-bold active:scale-[0.98] ${
-                    op.status === 'Active'
-                      ? 'bg-[#ffe0e3] border-[#ffc0c8] text-[#b91c3c]'
-                      : 'bg-[#d4f7e7] border-[#aae9cc] text-[#066d42]'
-                  }`}
-                >
-                  {op.status === 'Active' ? (
-                    <>
-                      <UserMinus className="h-4 w-4" /> Remove
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="h-4 w-4" /> Restore to Active
-                    </>
-                  )}
-                </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

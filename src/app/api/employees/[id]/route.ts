@@ -32,25 +32,39 @@ export async function PATCH(
     if (existing.role !== 'operator') {
       return NextResponse.json({ error: 'Supervisors can only manage operators' }, { status: 403 });
     }
-    if (!canAccessSite(session, existing.siteId)) {
-      return NextResponse.json({ error: 'Access denied for this site' }, { status: 403 });
+    const requestedSiteId =
+      body.siteId !== undefined ? String(body.siteId).trim() : existing.siteId;
+    const isRealigning = requestedSiteId !== existing.siteId;
+    const inSupervisorSite = canAccessSite(session, existing.siteId);
+
+    // Supervisors may pull/align an operator from any site INTO their own assigned site,
+    // while removing/restoring status requires the operator to belong to their assigned site.
+    if (isRealigning && !canAccessSite(session, requestedSiteId)) {
+      return NextResponse.json(
+        { error: 'You can only align operators into your assigned client site(s)' },
+        { status: 403 }
+      );
     }
-    let nextSiteId = existing.siteId;
-    if (body.siteId !== undefined && String(body.siteId).trim() !== existing.siteId) {
-      const requestedSiteId = String(body.siteId).trim();
-      if (!canAccessSite(session, requestedSiteId)) {
-        return NextResponse.json(
-          { error: 'You can only realign operators across your assigned client sites' },
-          { status: 403 }
-        );
-      }
-      nextSiteId = requestedSiteId;
+    if (!inSupervisorSite && !isRealigning) {
+      return NextResponse.json(
+        { error: 'Align this operator to your site first before updating status' },
+        { status: 403 }
+      );
     }
+
+    const nextStatus = inSupervisorSite
+      ? body.status === 'Exited'
+        ? 'Exited'
+        : body.status === 'Active'
+          ? 'Active'
+          : existing.status
+      : existing.status;
+
     const updated = await dbUpdateEmployee(id, {
-      siteId: nextSiteId,
-      status: body.status === 'Exited' ? 'Exited' : body.status === 'Active' ? 'Active' : existing.status,
-      lastWorkingDay: body.lastWorkingDay,
-      exitReasonCode: body.exitReasonCode,
+      siteId: requestedSiteId,
+      status: nextStatus,
+      lastWorkingDay: inSupervisorSite ? body.lastWorkingDay : undefined,
+      exitReasonCode: inSupervisorSite ? body.exitReasonCode : undefined,
     });
     if (!updated) return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
     return NextResponse.json({
