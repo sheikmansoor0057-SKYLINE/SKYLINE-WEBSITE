@@ -16,6 +16,7 @@ export default function SupervisorApprovalsPage() {
   const [rejectTarget, setRejectTarget] = useState<AttendanceRecord | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [previewSrc, setPreviewSrc] = useState<{ src: string; title: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -191,12 +192,40 @@ export default function SupervisorApprovalsPage() {
             >
               <div className="flex items-start gap-3.5">
                 {r.selfieFilename ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`/api/selfies/${r.selfieFilename}`}
-                    alt={r.employeeName || 'Selfie'}
-                    className="h-14 w-14 rounded-2xl object-cover border border-[#dce7fa] shrink-0 bg-slate-100"
-                  />
+                  <div className="flex flex-col gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewSrc({
+                          src: `/api/selfies/${encodeURIComponent(r.selfieFilename!)}`,
+                          title: `${r.employeeName || 'Operator'} • Punch-In Selfie`,
+                        })
+                      }
+                      className="focus:outline-none"
+                      title="Tap to enlarge Punch-In selfie"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/selfies/${encodeURIComponent(r.selfieFilename)}`}
+                        alt={r.employeeName || 'Selfie'}
+                        className="h-14 w-14 rounded-2xl object-cover border border-[#dce7fa] bg-slate-100"
+                      />
+                    </button>
+                    {r.outSelfieFilename && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewSrc({
+                            src: `/api/selfies/${encodeURIComponent(r.outSelfieFilename!)}`,
+                            title: `${r.employeeName || 'Operator'} • Punch-Out Selfie`,
+                          })
+                        }
+                        className="rounded-lg bg-[#fff1e6] px-1.5 py-0.5 text-[10px] font-bold text-[#E65100] border border-[#f5c7a3]"
+                      >
+                        OUT photo
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <div className="h-14 w-14 rounded-2xl bg-[#ddeaff] text-[#1d4ed8] flex flex-col items-center justify-center shrink-0">
                     <span className="text-lg font-bold leading-none">{r.shiftCode}</span>
@@ -299,6 +328,39 @@ export default function SupervisorApprovalsPage() {
               >
                 Confirm Reject
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Selfie Enlarge Modal */}
+      {previewSrc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+          onClick={() => setPreviewSrc(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <p className="text-xs font-bold text-slate-900 truncate">{previewSrc.title}</p>
+              <button
+                type="button"
+                onClick={() => setPreviewSrc(null)}
+                className="p-1 rounded-full bg-slate-100 text-slate-600"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="bg-slate-900 p-2 flex justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewSrc.src}
+                alt={previewSrc.title}
+                className="max-h-[65vh] w-auto rounded-xl object-contain"
+              />
             </div>
           </div>
         </div>

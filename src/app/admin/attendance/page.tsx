@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, X, MapPin, ShieldAlert, Settings2, Clock, Plus, Trash2, Sparkles } from 'lucide-react';
+import { Check, X, MapPin, ShieldAlert, Settings2, Clock, Plus, Trash2, Sparkles, Camera } from 'lucide-react';
 import { AttendanceStatusBadge, GeofenceBadge, Badge } from '@/components/Badge';
 import { getTodayDate } from '@/lib/cycles';
 import { DEFAULT_SHIFT_TIMINGS, type AttendanceRecord, type OtWindow, type Site, type SiteShiftTimings } from '@/lib/types';
@@ -26,6 +26,14 @@ export default function AdminAttendancePage() {
   const [savingSiteId, setSavingSiteId] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    src: string;
+    label: string;
+    employeeName: string;
+    siteName: string;
+    shiftInfo: string;
+    time: string;
+  } | null>(null);
 
   // Add OT Day form
   const [otDate, setOtDate] = useState(getTodayDate());
@@ -417,6 +425,7 @@ export default function AdminAttendancePage() {
                 <th className="px-3 py-3">Operator</th>
                 <th className="px-3 py-3">Site</th>
                 <th className="px-3 py-3">In / Out (Hrs)</th>
+                <th className="px-3 py-3">Selfies (In / Out)</th>
                 <th className="px-3 py-3">Geofence / Audit</th>
                 <th className="px-3 py-3">Status</th>
                 <th className="px-3 py-3 text-right">Actions</th>
@@ -425,8 +434,14 @@ export default function AdminAttendancePage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-[#4f6280]">
+                  <td colSpan={8} className="px-4 py-8 text-center text-[#4f6280]">
                     Loading attendance logs...
+                  </td>
+                </tr>
+              ) : records.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-[#4f6280]">
+                    No attendance records found for this filter.
                   </td>
                 </tr>
               ) : (
@@ -451,8 +466,67 @@ export default function AdminAttendancePage() {
                       {r.workedHours != null && (
                         <p className="text-xs font-bold text-[#066d42]">{r.workedHours} hrs</p>
                       )}
-                      {r.selfieDeletedAt && (
-                        <p className="text-[11px] text-[#4f6280]">Selfie auto-cleaned</p>
+                    </td>
+                    <td className="px-3 py-3">
+                      {r.selfieDeletedAt ? (
+                        <span className="text-[11px] font-medium text-[#4f6280]">Auto-cleaned (7d+)</span>
+                      ) : !r.selfieFilename && !r.outSelfieFilename ? (
+                        <span className="text-[11px] text-[#7c8ea8]">
+                          {r.isSupervisorOverride ? 'Override (no photo)' : '—'}
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          {r.selfieFilename && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightbox({
+                                  src: `/api/selfies/${encodeURIComponent(r.selfieFilename!)}`,
+                                  label: 'Punch-In Selfie',
+                                  employeeName: r.employeeName || 'Operator',
+                                  siteName: r.siteName || '',
+                                  shiftInfo: `${r.shiftDate} • Shift ${r.shiftCode}`,
+                                  time: formatTime(r.punchedAt),
+                                })
+                              }
+                              className="group relative flex flex-col items-center gap-0.5 focus:outline-none"
+                              title="View Punch-In selfie"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={`/api/selfies/${encodeURIComponent(r.selfieFilename)}`}
+                                alt="Punch In selfie"
+                                className="h-11 w-11 rounded-xl object-cover border border-[#cfe0fa] bg-slate-100 group-hover:ring-2 group-hover:ring-[#005EB8] transition"
+                              />
+                              <span className="text-[10px] font-bold text-[#005EB8] leading-none">IN</span>
+                            </button>
+                          )}
+                          {r.outSelfieFilename && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightbox({
+                                  src: `/api/selfies/${encodeURIComponent(r.outSelfieFilename!)}`,
+                                  label: 'Punch-Out Selfie',
+                                  employeeName: r.employeeName || 'Operator',
+                                  siteName: r.siteName || '',
+                                  shiftInfo: `${r.shiftDate} • Shift ${r.shiftCode}`,
+                                  time: formatTime(r.punchedOutAt),
+                                })
+                              }
+                              className="group relative flex flex-col items-center gap-0.5 focus:outline-none"
+                              title="View Punch-Out selfie"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={`/api/selfies/${encodeURIComponent(r.outSelfieFilename)}`}
+                                alt="Punch Out selfie"
+                                className="h-11 w-11 rounded-xl object-cover border border-[#f5c7a3] bg-slate-100 group-hover:ring-2 group-hover:ring-[#E65100] transition"
+                              />
+                              <span className="text-[10px] font-bold text-[#E65100] leading-none">OUT</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="px-3 py-3">
@@ -495,6 +569,51 @@ export default function AdminAttendancePage() {
           </table>
         </div>
       </div>
+
+      {/* Selfie Lightbox Modal */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white overflow-hidden shadow-2xl border border-[#dbe6fa]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-[#e2ecfc] flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Camera className="h-4 w-4 text-[#005EB8] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-navy-900 truncate">{lightbox.label}</p>
+                  <p className="text-xs text-[#4f6280] truncate">
+                    {lightbox.employeeName} • {lightbox.siteName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
+                aria-label="Close selfie preview"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="bg-slate-900 flex items-center justify-center p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightbox.src}
+                alt={lightbox.label}
+                className="max-h-[65vh] w-auto rounded-2xl object-contain"
+              />
+            </div>
+            <div className="px-5 py-3 flex items-center justify-between text-xs text-[#4f6280]">
+              <span className="font-semibold text-navy-900">{lightbox.shiftInfo}</span>
+              <span className="tabular-nums font-bold">{lightbox.time}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
